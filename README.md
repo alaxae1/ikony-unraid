@@ -5,7 +5,7 @@ natywnych (szablony dockerMan), uruchomionych przez **Docker Compose** (np. Comp
 oraz utworzonych poza Unraid (Portainer, CLI). Ikony są widoczne w zakładce *Docker*
 i na *Dashboardzie* i nie znikają po restarcie kontenera, usługi Docker ani serwera.
 
-Zakładka: **Docker → Ikony**
+Strona: **Settings → User Utilities → Ikony** (zakładki: Kontenery, Ustawienia, Diagnostyka)
 
 | Funkcja | Opis |
 |---|---|
@@ -48,6 +48,13 @@ Wtyczka wykorzystuje ten mechanizm zamiast z nim walczyć:
 * Przed pierwszą zmianą zapisywana jest kopia oryginalnej ikony (`/boot/config/plugins/ikony/originals/`), co pozwala
   przywrócić ją bez internetu.
 
+### Pobieranie ikon i brak internetu na serwerze
+
+Serwer pobiera pliki przez cURL z proxy z Unraid (`proxy.ini`). Przy błędzie sieci ponawia próbę z wymuszonym IPv4
+i jawnym pakietem CA, a potem próbuje drugiego serwera (GitHub ↔ jsDelivr). Jeśli serwer nie ma internetu wcale,
+przeglądarka pobiera indeks lub ikonę, konwertuje ją na `<canvas>` do PNG i wysyła na serwer. Zakładka **Diagnostyka**
+pokazuje, co dokładnie blokuje pobieranie (DNS, certyfikaty, proxy, zapora), a „Kopiuj raport” ułatwia zgłoszenie problemu.
+
 ### Wyszukiwarka
 
 Każda kolekcja publikuje indeks w swoim repozytorium (`tree.json` / `index.json`). Wtyczka pobiera go z
@@ -63,7 +70,7 @@ ikony.plg                                   plik instalacyjny wtyczki
 build.sh                                    budowa paczki .txz + aktualizacja MD5 w .plg
 archive/ikony-<wersja>-noarch-1.txz         gotowa paczka
 src/usr/local/emhttp/plugins/ikony/
-├── Ikony.page                              strona Dynamix (Docker → Ikony)
+├── Ikony.page                              strona Dynamix (Settings → User Utilities → Ikony)
 ├── README.md                               opis w zakładce Wtyczki
 ├── assets/ikony.css, ikony.js              interfejs (vanilla JS, bez zależności zewnętrznych)
 ├── event/docker_started, event/started     eventy Unraid → przywracanie ikon
@@ -80,18 +87,20 @@ Dane na pendrive (`/boot/config/plugins/ikony/`): `icons/`, `originals/`, `backu
 
 ## Instalacja
 
+> Przy **prywatnym** repozytorium GitHub Unraid nie pobierze pliku z linku (404) – użyj metody B.
+
 ### A. Z adresu URL (zalecane)
 
 1. Unraid → **Plugins → Install Plugin**.
 2. Wklej: `https://raw.githubusercontent.com/alaxae1/ikony-unraid/main/ikony.plg`
-3. **Install**, następnie otwórz **Docker → Ikony**.
+3. **Install**, następnie otwórz **Settings → User Utilities → Ikony**.
 
 > Repozytorium musi być publiczne, a gałąź `main` musi zawierać `ikony.plg` i `archive/*.txz`. Dla prywatnego
 > repozytorium użyj metody B.
 
 ### B. Ręcznie (offline / prywatne repozytorium)
 
-1. Skopiuj `archive/ikony-1.0.0-noarch-1.txz` do `/boot/config/plugins/ikony/` (np. przez udział `flash`).
+1. Skopiuj `archive/ikony-1.1.0-noarch-1.txz` do `/boot/config/plugins/ikony/` (np. przez udział `flash`).
 2. Skopiuj `ikony.plg` do `/boot/config/plugins/`.
 3. W terminalu Unraid: `plugin install /boot/config/plugins/ikony.plg`
    (instalator użyje paczki z pendrive i sprawdzi jej sumę MD5).

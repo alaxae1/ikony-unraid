@@ -1,11 +1,13 @@
-Menu="Docker:3"
+Menu="Utilities"
+Type="xmenu"
 Title="Ikony"
+Icon="image"
 Tag="image"
 Markdown="false"
 ---
 <?php
 /*
- * Ikony - container icon manager for Unraid (Docker -> Ikony)
+ * Ikony - container icon manager for Unraid (Settings -> User Utilities -> Ikony)
  * Copyright (c) 2026 alaxae1
  */
 $ikonyTheme = in_array($display['theme'] ?? 'black', ['black', 'gray']) ? 'dark' : 'light';
