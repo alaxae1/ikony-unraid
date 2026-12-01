@@ -1,0 +1,8 @@
+[
+  {"Id":"a1b2c3d4e5f6a1b2","Names":["/plex"],"Image":"lscr.io/linuxserver/plex:latest","State":"running","Status":"Up 3 days","Labels":{"net.unraid.docker.managed":"dockerman","net.unraid.docker.icon":"https://example.invalid/plex.png"}},
+  {"Id":"b2c3d4e5f6a1b2c3","Names":["/nextcloud"],"Image":"nextcloud:29","State":"exited","Status":"Exited (0) 2 hours ago","Labels":{"net.unraid.docker.managed":"dockerman"}},
+  {"Id":"c3d4e5f6a1b2c3d4","Names":["/immich_server"],"Image":"ghcr.io/immich-app/immich-server:release","State":"running","Status":"Up 1 day","Labels":{"com.docker.compose.project":"immich","net.unraid.docker.managed":"composeman"}},
+  {"Id":"d4e5f6a1b2c3d4e5","Names":["/immich_postgres"],"Image":"docker.io/tensorchord/pgvecto-rs:pg14-v0.2.0","State":"running","Status":"Up 1 day","Labels":{"com.docker.compose.project":"immich"}},
+  {"Id":"e5f6a1b2c3d4e5f6","Names":["/portainer_agent"],"Image":"portainer/agent:2.21.0","State":"running","Status":"Up 5 days","Labels":{}},
+  {"Id":"f6a1b2c3d4e5f6a1","Names":["/home-assistant"],"Image":"ghcr.io/home-assistant/home-assistant:stable","State":"running","Status":"Up 2 days","Labels":{"net.unraid.docker.managed":"dockerman"}}
+]

@@ -1,0 +1,24 @@
+Menu="Docker:3"
+Title="Ikony"
+Tag="image"
+Markdown="false"
+---
+<?php
+/*
+ * Ikony - container icon manager for Unraid (Docker -> Ikony)
+ * Copyright (c) 2026 alaxae1
+ */
+$ikonyTheme = in_array($display['theme'] ?? 'black', ['black', 'gray']) ? 'dark' : 'light';
+$ikonyAsset = function (string $path) use ($docroot): string {
+    $file = ($docroot ?? '/usr/local/emhttp') . $path;
+    return $path . '?v=' . (is_file($file) ? filemtime($file) : '0');
+};
+?>
+<link type="text/css" rel="stylesheet" href="<?=htmlspecialchars($ikonyAsset('/plugins/ikony/assets/ikony.css'))?>">
+
+<div id="ikony-app" class="ikony ikony-<?=$ikonyTheme?>" data-api="/plugins/ikony/include/api.php">
+  <noscript>Ta strona wymaga włączonej obsługi JavaScript.</noscript>
+  <div class="ik-boot"><span class="ik-spin"></span> Wczytywanie kontenerów…</div>
+</div>
+
+<script src="<?=htmlspecialchars($ikonyAsset('/plugins/ikony/assets/ikony.js'))?>"></script>

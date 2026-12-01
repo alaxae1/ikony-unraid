@@ -1,0 +1,5 @@
+#!/bin/bash
+# Ikony: Docker service started - restore custom icons in the background
+# (emhttp runs event scripts synchronously, so never block here).
+/usr/local/emhttp/plugins/ikony/scripts/restore_icons.sh --wait --quiet </dev/null >/dev/null 2>&1 &
+exit 0

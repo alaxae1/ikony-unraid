@@ -1,0 +1,10 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>plex</Name>
+  <Repository>lscr.io/linuxserver/plex</Repository>
+  <Registry>https://github.com/orgs/linuxserver/packages/container/package/plex</Registry>
+  <Network>host</Network>
+  <Overview>Plex organizes video, music &amp; photos.</Overview>
+  <Icon>https://raw.githubusercontent.com/linuxserver/docker-templates/master/linuxserver.io/img/plex-logo.png</Icon>
+  <Config Name="Appdata" Target="/config" Default="" Mode="rw" Type="Path" Display="advanced" Required="true" Mask="false">/mnt/user/appdata/plex</Config>
+</Container>
