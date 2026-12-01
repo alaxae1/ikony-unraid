@@ -163,6 +163,10 @@ t('reset clears failures', Http::recentFailure('raw.githubusercontent.com') === 
 Http::setDeadline(1);
 t('expired deadline -> 504 network', throws(fn() => Http::get('https://cdn.jsdelivr.net/a.png'), 'łączny czas'));
 Http::setDeadline(null);
+$g = 'ok';
+try { Http::guard('https://nonexistent-host-ikony.invalid/a.png'); } catch (IkonyException $e) { $g = $e->getMessage(); }
+t('unresolvable host is a DNS error, not a blocked address', $g === 'ok', $g);
+t('loopback still blocked', throws(fn() => Http::guard('http://127.0.0.1/a.png'), 'zablokowano'));
 Http::resetFailures();
 putenv('IKONY_PROXY');
 

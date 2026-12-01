@@ -87,7 +87,13 @@ final class Http
         }
         $v4 = [];
         $v6 = [];
-        foreach ((array)@dns_get_record($host, DNS_A | DNS_AAAA) as $r) {
+        // Both lookups return false on failure; (array)false would be [false], i.e. an empty "address"
+        // that classifyIp() blocks, hiding the real DNS error and the browser fallback.
+        $records = @dns_get_record($host, DNS_A | DNS_AAAA);
+        foreach (is_array($records) ? $records : [] as $r) {
+            if (!is_array($r)) {
+                continue;
+            }
             if (!empty($r['ip'])) {
                 $v4[] = (string)$r['ip'];
             } elseif (!empty($r['ipv6'])) {
@@ -95,11 +101,12 @@ final class Http
             }
         }
         if (!$v4 && !$v6) {
-            foreach ((array)@gethostbynamel($host) as $ip) {
+            $list = @gethostbynamel($host);
+            foreach (is_array($list) ? $list : [] as $ip) {
                 $v4[] = (string)$ip;
             }
         }
-        return array_merge($v4, $v6);
+        return array_values(array_filter(array_merge($v4, $v6), static fn($ip) => filter_var($ip, FILTER_VALIDATE_IP) !== false));
     }
 
     /**

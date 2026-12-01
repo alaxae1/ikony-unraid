@@ -2,6 +2,11 @@
 
 Format oparty na [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/), wersjonowanie [SemVer](https://semver.org/lang/pl/).
 
+## [1.2.1] - 2026-12-01
+
+### Naprawiono
+- Gdy serwer nie mógł rozwiązać nazwy hosta (brak DNS lub internetu), pobieranie kończyło się mylącym błędem „Adres wskazuje na zarezerwowany lub lokalny adres serwera – zablokowano” zamiast błędu sieci. Przez to nie włączało się pobieranie przez przeglądarkę, a Diagnostyka zwracała błąd zamiast raportu.
+
 ## [1.2.0] - 2026-12-01
 
 ### Dodano

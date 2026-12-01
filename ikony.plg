@@ -2,8 +2,8 @@
 <!DOCTYPE PLUGIN [
 <!ENTITY name        "ikony">
 <!ENTITY author      "alaxae1">
-<!ENTITY version     "1.2.0">
-<!ENTITY md5         "d5ab8676e6f741570952e67d1dabe088">
+<!ENTITY version     "1.2.1">
+<!ENTITY md5         "1bd85e3ce1885d2b0bb5abd7b233f10d">
 <!ENTITY launch      "Settings/Ikony">
 <!ENTITY github      "alaxae1/ikony-unraid">
 <!ENTITY branch      "main">
@@ -25,6 +25,9 @@
         min="6.12.0">
 
 <CHANGES>
+###1.2.1
+- Naprawa: brak DNS lub internetu na serwerze nie jest już zgłaszany jako „zablokowany adres”; działa pobieranie przez przeglądarkę i Diagnostyka.
+
 ###1.2.0
 - Nowość: automatyczne ikony. Kontener bez żadnej ikony dostaje ją sam: etykieta net.unraid.docker.icon, potem znacznik Icon z szablonu, potem katalogi ikon (tylko przy dokładnym dopasowaniu nazwy). Nie rusza szablonów XML ani kontenerów, które mają ikonę. Wyłączysz to w Ustawienia, Automatyczne ikony.
 - Nowość: naprawa uszkodzonych plików ikon w cache Unraid (SVG, JPEG, strona HTML zapisane jako PNG), rozpoznawana po zawartości pliku. Przycisk Napraw w zakładce Kontenery.
