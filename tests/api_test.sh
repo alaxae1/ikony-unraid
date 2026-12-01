@@ -58,6 +58,15 @@ if [[ "${OFFLINE:-0}" != 1 ]]; then
   check "refresh_index" "$(post refresh_index)" '"homarr":'
 fi
 
+echo "API (v1.1)"
+check "import_index" "$(post import_index -F source=homarr --form-string 'index={"png":["foo.png"]}')" '"count":1'
+check "diag" "$(post diag)" '"group":"Docker"'
+check "settings_reset" "$(post settings_reset)" '"ICON_SIZE":"256"'
+check "clear_cache" "$(post clear_cache)" '"removed"'
+check "env stats" "$(curl -s "$B?action=list")" '"stats":{"custom"'
+# server without internet: unreachable proxy -> network flag for the browser fallback
+check "network flag" "$(curl -s -X POST "$B?action=apply_url" -F csrf_token=testtoken -F name=plex -F url=https://nonexistent-host-ikony.invalid/x.png)" '"network":true'
+
 echo "restore_icons.sh"
 rm -f "$R/var/lib/docker/unraid/images/nextcloud-icon.png" "$R/usr/local/emhttp/state/plugins/dynamix.docker.manager/images/nextcloud-icon.png"
 OUT=$("$HERE/../src/usr/local/emhttp/plugins/ikony/scripts/restore_icons.sh" 2>&1); RC=$?
@@ -69,6 +78,8 @@ check "restore script idempotent" "$OUT" "up to date"
 SYNCED=$(curl -s "$B?action=list" | php -r '$j=json_decode(stream_get_contents(STDIN),true); foreach($j["containers"] as $c) if($c["custom"] && !$c["synced"]) echo "x";')
 check "all custom icons synced" "[$SYNCED]" "[]"
 check "restore default" "$(post restore -F name=nextcloud)" '"ok":true'
+check "restore_all" "$(post restore_all)" '"restored":['
+check "nothing custom left" "$(ls "$R/boot/config/plugins/ikony/icons" | wc -l)" "0"
 check "forget refuses existing" "$(post forget -F name=plex)" 'istnieje'
 
 echo

@@ -85,6 +85,17 @@ t('no match', Search::score('plex', 'zabbix', []) == 0);
 t('normalize image ref', Search::normalize('lscr.io/linuxserver/Plex:latest') === 'plex');
 t('normalize spaces', Search::normalize('Home Assistant') === 'home-assistant');
 
+t('mirror github->jsdelivr', Search::mirrorUrl('https://raw.githubusercontent.com/selfhst/icons/main/png/plex.png') === 'https://cdn.jsdelivr.net/gh/selfhst/icons/png/plex.png');
+t('mirror jsdelivr->github', Search::mirrorUrl('https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/a.png') === 'https://raw.githubusercontent.com/homarr-labs/dashboard-icons/main/png/a.png');
+t('mirror unknown host', Search::mirrorUrl('https://e.test/a.png') === null);
+t('importIndex tree', count(Search::importIndex('homarr', '{"png":["plex.png","sonarr.png","bad/x.png"]}')) === 2);
+t('importIndex selfhst variants', count(Search::importIndex('selfhst', '[{"Name":"Plex","Reference":"plex","Light":"Yes","Dark":"No"}]')) === 2);
+t('importIndex garbage', throws(fn() => Search::importIndex('homarr', 'nope')));
+t('importIndex unknown source', throws(fn() => Search::importIndex('evil', '{}'), 'Nieznane'));
+$r = Search::run('plex', ['homarr', 'selfhst']);
+t('search uses imported index offline', $r['results'][0]['slug'] === 'plex');
+@unlink(Paths::tmp() . '/index-homarr.json'); @unlink(Paths::tmp() . '/index-selfhst.json');
+
 echo "IconStore\n";
 $beforeStore = (string)file_get_contents($tpl);
 $png = ImageTools::toPng(png(300, 300, true), 256);

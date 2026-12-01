@@ -9,7 +9,8 @@ namespace Ikony;
 
 final class Api
 {
-    private const POST_ACTIONS = ['search', 'apply_url', 'apply_search', 'upload', 'apply_data', 'restore', 'sync', 'forget', 'settings', 'refresh_index'];
+    private const POST_ACTIONS = ['search', 'apply_url', 'apply_search', 'upload', 'apply_data', 'restore', 'restore_all', 'sync', 'forget',
+                                  'settings', 'settings_reset', 'refresh_index', 'clear_cache', 'import_index', 'diag'];
     private const GET_ACTIONS  = ['list', 'icon', 'env'];
 
     public static function handle(): void
@@ -65,7 +66,16 @@ final class Api
                 if (!in_array($host, Search::allowedHosts(), true)) {
                     throw new IkonyException('Ten adres nie pochodzi z wyników wyszukiwania.', 422);
                 }
-                return self::applyRemote(self::name(), $url, 'search', $size);
+                $name = self::name();
+                try {
+                    return self::applyRemote($name, $url, 'search', $size);
+                } catch (IkonyException $e) {
+                    $mirror = Search::mirrorUrl($url);
+                    if ($mirror === null || empty($e->extra['network'])) {
+                        throw $e;
+                    }
+                    return self::applyRemote($name, $mirror, 'search', $size);
+                }
 
             case 'apply_url':
                 return self::applyRemote(self::name(), (string)($_POST['url'] ?? ''), 'url', $size);
@@ -94,6 +104,46 @@ final class Api
 
             case 'sync':
                 return ['sync' => IconStore::syncAll()];
+
+            case 'restore_all':
+                $done = [];
+                $warnings = [];
+                foreach (array_keys(IconStore::state()) as $n) {
+                    if (!valid_name((string)$n)) {
+                        continue;
+                    }
+                    $r = IconStore::restore((string)$n);
+                    $done[] = $n;
+                    $warnings = array_merge($warnings, $r['warnings']);
+                }
+                foreach (glob(Paths::customDir() . '/*.png') ?: [] as $f) {
+                    $n = basename($f, '.png');
+                    if (valid_name($n) && !in_array($n, $done, true)) {
+                        IconStore::restore($n);
+                        $done[] = $n;
+                    }
+                }
+                return ['restored' => $done, 'warnings' => $warnings];
+
+            case 'settings_reset':
+                return ['settings' => Config::save(Config::DEFAULTS)];
+
+            case 'clear_cache':
+                return ['removed' => Search::clearCache()];
+
+            case 'import_index':
+                $id = (string)($_POST['source'] ?? '');
+                $body = (string)($_POST['index'] ?? '');
+                if ($body === '' && isset($_FILES['index']['tmp_name']) && is_uploaded_file($_FILES['index']['tmp_name'])) {
+                    $body = (string)file_get_contents($_FILES['index']['tmp_name']);
+                }
+                if (strlen($body) > 8 * 1048576) {
+                    throw new IkonyException('Indeks jest za duży.', 413);
+                }
+                return ['source' => $id, 'count' => count(Search::importIndex($id, $body))];
+
+            case 'diag':
+                return ['checks' => Diagnostics::run()];
 
             case 'settings':
                 $in = [];
@@ -238,7 +288,14 @@ final class Api
         foreach (Search::SOURCES as $id => $s) {
             $sources[] = ['id' => $id, 'label' => $s['label']];
         }
+        $files = glob(Paths::customDir() . '/*.png') ?: [];
+        $bytes = 0;
+        foreach ($files as $f) {
+            $bytes += (int)@filesize($f);
+        }
         return [
+            'stats'    => ['custom' => count($files), 'bytes' => $bytes, 'flash' => Paths::flash()],
+            'indexes'  => Search::indexUrls(),
             'version'  => VERSION,
             'caps'     => ImageTools::capabilities(),
             'settings' => Config::all(),

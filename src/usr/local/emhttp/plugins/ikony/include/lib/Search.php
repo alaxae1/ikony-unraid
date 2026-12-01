@@ -23,6 +23,7 @@ final class Search
         'homarr' => [
             'label' => 'Dashboard Icons (homarr-labs)',
             'index' => 'https://raw.githubusercontent.com/homarr-labs/dashboard-icons/main/tree.json',
+            'index_mirror' => 'https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons@main/tree.json',
             'kind'  => 'tree',
             'github'   => 'https://raw.githubusercontent.com/homarr-labs/dashboard-icons/main/png/',
             'jsdelivr' => 'https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/',
@@ -30,6 +31,7 @@ final class Search
         'selfhst' => [
             'label' => 'selfh.st/icons',
             'index' => 'https://raw.githubusercontent.com/selfhst/icons/main/index.json',
+            'index_mirror' => 'https://cdn.jsdelivr.net/gh/selfhst/icons@main/index.json',
             'kind'  => 'selfhst',
             'github'   => 'https://raw.githubusercontent.com/selfhst/icons/main/png/',
             'jsdelivr' => 'https://cdn.jsdelivr.net/gh/selfhst/icons/png/',
@@ -37,6 +39,7 @@ final class Search
         'walkxcode' => [
             'label' => 'Dashboard Icons (walkxcode, archiwum)',
             'index' => 'https://raw.githubusercontent.com/walkxcode/dashboard-icons/main/tree.json',
+            'index_mirror' => 'https://cdn.jsdelivr.net/gh/walkxcode/dashboard-icons@main/tree.json',
             'kind'  => 'tree',
             'github'   => 'https://raw.githubusercontent.com/walkxcode/dashboard-icons/main/png/',
             'jsdelivr' => 'https://cdn.jsdelivr.net/gh/walkxcode/dashboard-icons/png/',
@@ -173,17 +176,8 @@ final class Search
             }
         }
         try {
-            $res = Http::get($src['index'], 8 * 1048576, 25);
-            $json = json_decode($res['body'], true);
-            if (!is_array($json)) {
-                throw new IkonyException('Nieprawidłowy indeks ikon (' . $src['label'] . ').', 502);
-            }
-            $entries = $src['kind'] === 'selfhst' ? self::parseSelfhst($json) : self::parseTree($json);
-            if (!$entries) {
-                throw new IkonyException('Pusty indeks ikon (' . $src['label'] . ').', 502);
-            }
-            Fs::writeJson($file, $entries);
-            return [$entries, false];
+            $res = Http::getFirst([$src['index'], $src['index_mirror']], 8 * 1048576, 25);
+            return [self::importIndex($id, $res['body']), false];
         } catch (IkonyException $e) {
             if (is_file($file)) {
                 $data = Fs::readJson($file);
@@ -191,8 +185,57 @@ final class Search
                     return [$data, true]; // offline: use stale cache
                 }
             }
-            throw new IkonyException($src['label'] . ': ' . $e->getMessage(), 502);
+            throw new IkonyException($src['label'] . ': ' . $e->getMessage(), 502, $e->extra);
         }
+    }
+
+    /**
+     * Parse and cache a raw index (downloaded by the server or, when the server
+     * has no internet access, by the browser and posted to the API).
+     *
+     * @return array<int,array{slug:string,name:string,words:string[]}>
+     */
+    public static function importIndex(string $id, string $body): array
+    {
+        if (!isset(self::SOURCES[$id])) {
+            throw new IkonyException('Nieznane źródło ikon.', 422);
+        }
+        $src = self::SOURCES[$id];
+        $json = json_decode($body, true);
+        if (!is_array($json)) {
+            throw new IkonyException('Nieprawidłowy indeks ikon (' . $src['label'] . ').', 502);
+        }
+        $entries = $src['kind'] === 'selfhst' ? self::parseSelfhst($json) : self::parseTree($json);
+        if (!$entries) {
+            throw new IkonyException('Pusty indeks ikon (' . $src['label'] . ').', 502);
+        }
+        Fs::writeJson(Paths::tmp() . "/index-{$id}.json", $entries);
+        return $entries;
+    }
+
+    /**
+     * Same icon on the other CDN (GitHub raw <-> jsDelivr), used as a download fallback.
+     */
+    public static function mirrorUrl(string $url): ?string
+    {
+        foreach (self::SOURCES as $src) {
+            foreach ([['github', 'jsdelivr'], ['jsdelivr', 'github']] as [$a, $b]) {
+                if (strpos($url, $src[$a]) === 0) {
+                    return $src[$b] . substr($url, strlen($src[$a]));
+                }
+            }
+        }
+        return null;
+    }
+
+    /** @return array<string,array{url:string,mirror:string,label:string}> */
+    public static function indexUrls(): array
+    {
+        $out = [];
+        foreach (self::SOURCES as $id => $s) {
+            $out[$id] = ['url' => $s['index'], 'mirror' => $s['index_mirror'], 'label' => $s['label']];
+        }
+        return $out;
     }
 
     public static function clearCache(): int

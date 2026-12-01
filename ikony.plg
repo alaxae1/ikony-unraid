@@ -2,9 +2,9 @@
 <!DOCTYPE PLUGIN [
 <!ENTITY name        "ikony">
 <!ENTITY author      "alaxae1">
-<!ENTITY version     "1.0.0">
-<!ENTITY md5         "3dc8e6388fd108d8a0f4102d44168149">
-<!ENTITY launch      "Docker">
+<!ENTITY version     "1.1.0">
+<!ENTITY md5         "d542c0f7a3a1f46b73b7297ade86c0c5">
+<!ENTITY launch      "Settings/Ikony">
 <!ENTITY github      "alaxae1/ikony-unraid">
 <!ENTITY branch      "main">
 <!ENTITY pluginURL   "https://raw.githubusercontent.com/&github;/&branch;/&name;.plg">
@@ -25,6 +25,13 @@
         min="6.12.0">
 
 <CHANGES>
+###1.1.0
+- Strona przeniesiona z zakładki Docker do Settings → User Utilities → Ikony.
+- Naprawa pobierania ikon: obsługa proxy Unraid, automatyczne ponowienie z IPv4 i pakietem CA, zapasowy serwer jsDelivr.
+- Gdy serwer nie ma internetu, indeksy i ikony pobiera przeglądarka.
+- Nowy panel ustawień (sekcje, przełączniki, wskaźnik niezapisanych zmian, ustawienia domyślne, statystyki).
+- Zakładka Diagnostyka z testem Dockera, zapisu, DNS i HTTPS oraz kopiowaniem raportu.
+- Przywracanie wszystkich domyślnych ikon jednym przyciskiem, czyszczenie cache wyszukiwarki.
 ###1.0.0
 - Pierwsze wydanie: zakładka Docker → Ikony.
 - Wykrywanie kontenerów natywnych (dockerMan), Docker Compose i innych.

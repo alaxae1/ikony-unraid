@@ -30,6 +30,10 @@
     trash: '<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/>',
     pencil: '<path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/>',
     sparkles: '<path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/>',
+    pulse: '<path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/>',
+    database: '<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5V19A9 3 0 0 0 21 19V5"/><path d="M3 12A9 3 0 0 0 21 12"/>',
+    info: '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>',
+    copy: '<rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
     clipboard: '<rect width="8" height="4" x="8" y="2" rx="1" ry="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/>'
   };
   function ic(name, cls) {
@@ -116,9 +120,16 @@
 
   /* ----------------------------------------------------------- layout -- */
   root.innerHTML =
-    '<div class="ik-bar ik-glass">' +
+    '<div class="ik-head">' +
       '<div class="ik-title">' + ic('image') + '<div><h2>Ikony kontenerów</h2><p class="ik-sub" id="ik-stats">&nbsp;</p></div></div>' +
-      '<div class="ik-tools">' +
+      '<nav class="ik-nav" id="ik-nav" role="tablist">' +
+        '<button type="button" class="ik-nav-btn" data-page="containers">' + ic('grid') + '<span>Kontenery</span></button>' +
+        '<button type="button" class="ik-nav-btn" data-page="settings">' + ic('sliders') + '<span>Ustawienia</span></button>' +
+        '<button type="button" class="ik-nav-btn" data-page="diag">' + ic('pulse') + '<span>Diagnostyka</span></button>' +
+      '</nav>' +
+    '</div>' +
+    '<section class="ik-page" data-page="containers">' +
+      '<div class="ik-bar ik-glass">' +
         '<label class="ik-field ik-filter-q">' + ic('search') + '<input type="search" class="ik-input" id="ik-q" placeholder="Filtruj kontenery…" autocomplete="off"></label>' +
         '<div class="ik-seg" id="ik-filter" role="tablist">' +
           ['all:Wszystkie', 'native:Native', 'compose:Compose', 'other:Inne', 'custom:Własne'].map(function (p) {
@@ -126,18 +137,47 @@
             return '<button type="button" class="ik-seg-btn" data-f="' + a[0] + '">' + a[1] + '</button>';
           }).join('') +
         '</div>' +
+        '<span class="ik-grow"></span>' +
         '<div class="ik-seg ik-view" id="ik-view">' +
           '<button type="button" class="ik-seg-btn" data-v="grid" title="Kafelki" aria-label="Kafelki">' + ic('grid') + '</button>' +
           '<button type="button" class="ik-seg-btn" data-v="list" title="Lista" aria-label="Lista">' + ic('list') + '</button>' +
         '</div>' +
         '<button type="button" class="ik-btn ik-btn-ghost" id="ik-sync" title="Wymuś ponowne wstrzyknięcie wszystkich własnych ikon do cache Unraid">' + ic('refresh') + '<span>Synchronizuj</span></button>' +
-        '<button type="button" class="ik-btn ik-btn-ghost" id="ik-settings-btn" title="Ustawienia">' + ic('sliders') + '<span>Ustawienia</span></button>' +
       '</div>' +
-    '</div>' +
-    '<div id="ik-notice"></div>' +
-    '<div id="ik-list" class="ik-cards" aria-live="polite"></div>' +
-    '<div id="ik-orphans"></div>' +
+      '<div id="ik-notice"></div>' +
+      '<div id="ik-list" class="ik-cards" aria-live="polite"></div>' +
+      '<div id="ik-orphans"></div>' +
+    '</section>' +
+    '<section class="ik-page" data-page="settings" hidden><div id="ik-settings"></div></section>' +
+    '<section class="ik-page" data-page="diag" hidden><div id="ik-diag"></div></section>' +
     '<p class="ik-foot" id="ik-foot"></p>';
+
+  var page = store('page') || 'containers';
+  if (['containers', 'settings', 'diag'].indexOf(page) === -1) page = 'containers';
+  function showPage(p) {
+    page = p;
+    store('page', p);
+    $$('#ik-nav .ik-nav-btn').forEach(function (b) {
+      var on = b.getAttribute('data-page') === p;
+      b.classList.toggle('ik-on', on);
+      b.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+    $$('.ik-page').forEach(function (sec) { sec.hidden = sec.getAttribute('data-page') !== p; });
+    if (p === 'settings') renderSettings();
+    if (p === 'diag') renderDiag(false);
+  }
+  $('#ik-nav').addEventListener('click', function (e) {
+    var b = e.target.closest('.ik-nav-btn');
+    if (!b) return;
+    var target = b.getAttribute('data-page');
+    if (page === 'settings' && target !== 'settings' && settingsDirty()) {
+      confirmBox('Niezapisane zmiany', 'Masz niezapisane zmiany w ustawieniach. Porzucić je?', 'Porzuć zmiany', false).then(function (ok) {
+        if (ok) showPage(target);
+      });
+      return;
+    }
+    showPage(target);
+  });
 
   /* ------------------------------------------------------------ render -- */
   function load(silent) {
@@ -258,7 +298,6 @@
   });
   $('#ik-q').addEventListener('input', function () { S.q = this.value.trim(); render(); });
   $('#ik-sync').addEventListener('click', function () { sync(this); });
-  $('#ik-settings-btn').addEventListener('click', openSettings);
 
   function busy(btn, on) {
     if (!btn) return;
@@ -434,7 +473,7 @@
   }
 
   var searchCtl = null;
-  function runSearch() {
+  function runSearch(retried) {
     if (!modal) return;
     var q = $('#ik-sq', modal).value.trim();
     var box = $('#ik-results', modal);
@@ -445,7 +484,27 @@
     box.innerHTML = skeleton(12);
     api('search', { q: q }, { signal: searchCtl && searchCtl.signal }).then(function (j) {
       if (!modal) return;
-      var warn = Object.keys(j.errors || {}).map(function (k) { return j.errors[k]; });
+      var failed = Object.keys(j.errors || {});
+      if (failed.length && !retried) {
+        // The server could not download an index (no internet / DNS / proxy on Unraid).
+        // Try from the browser instead and hand the index to the server.
+        status('Serwer nie może pobrać indeksu ikon – pobieram go przez przeglądarkę…', 'busy');
+        return importIndexesFromBrowser(failed).then(function (okIds) {
+          if (!modal) return;
+          if (okIds.length) { runSearch(true); return; }
+          showResults(j, failed.map(function (k) { return j.errors[k]; }), box);
+        });
+      }
+      showResults(j, failed.map(function (k) { return j.errors[k]; }), box);
+    }).catch(function (e) {
+      if (e && e.name === 'AbortError') return;
+      box.innerHTML = '<div class="ik-empty ik-error">' + ic('alert') + ' ' + esc(e.message) + '</div>';
+    });
+  }
+
+  function showResults(j, warn, box) {
+    if (!modal) return;
+    {
       if (j.stale && j.stale.length) warn.push('Brak internetu – użyto zapisanego indeksu (' + j.stale.map(srcLabel).join(', ') + ').');
       if (!j.results.length) {
         box.innerHTML = '<div class="ik-empty">' + ic('search') + ' Brak wyników dla „' + esc(j.query) + '”. Spróbuj krótszej lub innej nazwy (np. nazwy aplikacji zamiast kontenera).</div>';
@@ -458,11 +517,28 @@
       }
       if (warn.length) status(warn.join(' '), j.results.length ? 'warn' : 'err');
       else status('');
-    }).catch(function (e) {
-      if (e && e.name === 'AbortError') return;
-      box.innerHTML = '<div class="ik-empty ik-error">' + ic('alert') + ' ' + esc(e.message) + '</div>';
+    }
+  }
+
+  function fetchText(url) {
+    return fetch(url, { mode: 'cors', credentials: 'omit', referrerPolicy: 'no-referrer' }).then(function (r) {
+      if (!r.ok) throw mkErr('HTTP ' + r.status);
+      return r.text();
     });
   }
+  function importIndexesFromBrowser(ids) {
+    var ix = (S.env && S.env.indexes) || {};
+    return Promise.all(ids.map(function (id) {
+      if (!ix[id]) return null;
+      return fetchText(ix[id].url).catch(function () { return fetchText(ix[id].mirror); }).then(function (txt) {
+        var fd = new FormData();
+        fd.append('source', id);
+        fd.append('index', new Blob([txt], { type: 'application/json' }), id + '.json');
+        return api('import_index', fd).then(function () { return id; });
+      }).catch(function () { return null; });
+    })).then(function (r) { return r.filter(Boolean); });
+  }
+
 
   function skeleton(n) {
     var s = '';
@@ -526,10 +602,11 @@
 
   /** Rasterise SVG in the browser (used when the server has no SVG library). */
   function rasterize(svgText) {
+    return rasterizeUrl(URL.createObjectURL(new Blob([svgText], { type: 'image/svg+xml' })), true);
+  }
+  function rasterizeUrl(url, revoke) {
     var size = parseInt(S.env.settings.ICON_SIZE, 10) || 256;
     return new Promise(function (resolve, reject) {
-      var blob = new Blob([svgText], { type: 'image/svg+xml' });
-      var url = URL.createObjectURL(blob);
       var img = new Image();
       img.onload = function () {
         try {
@@ -541,12 +618,30 @@
           var ctx = cv.getContext('2d');
           ctx.imageSmoothingQuality = 'high';
           ctx.drawImage(img, Math.round((size - cw) / 2), Math.round((size - ch) / 2), cw, ch);
-          URL.revokeObjectURL(url);
+          if (revoke) URL.revokeObjectURL(url);
           resolve(cv.toDataURL('image/png'));
-        } catch (e) { reject(mkErr('Nie udało się przekonwertować SVG w przeglądarce.')); }
+        } catch (e) { reject(mkErr('Nie udało się przekonwertować obrazu w przeglądarce.')); }
       };
-      img.onerror = function () { URL.revokeObjectURL(url); reject(mkErr('Plik SVG jest uszkodzony lub nieobsługiwany.')); };
+      img.onerror = function () { if (revoke) URL.revokeObjectURL(url); reject(mkErr('Plik graficzny jest uszkodzony lub nieobsługiwany.')); };
       img.src = url;
+    });
+  }
+
+  /** Server has no internet access: download in the browser, convert on a canvas, upload as PNG. */
+  function browserApply(url, source, btn, serverError) {
+    status('Serwer nie może pobrać pliku – pobieram go przez przeglądarkę…', 'busy');
+    fetch(url, { mode: 'cors', credentials: 'omit', referrerPolicy: 'no-referrer' }).then(function (r) {
+      if (!r.ok) throw mkErr('HTTP ' + r.status);
+      return r.blob();
+    }).then(function (blob) {
+      if (/svg/.test(blob.type) || /\.svg(\?|$)/i.test(url)) {
+        return blob.text().then(function (t) { return rasterize(t); });
+      }
+      return rasterizeUrl(URL.createObjectURL(blob), true);
+    }).then(function (dataUrl) {
+      applyAction('apply_data', { name: current.name, data: dataUrl, source: source, source_url: url }, btn);
+    }).catch(function () {
+      status(serverError + ' Przeglądarka też nie mogła pobrać pliku (brak internetu albo serwer z ikoną blokuje CORS). Zapisz plik na dysku i użyj zakładki „Z dysku”.', 'err');
     });
   }
 
@@ -579,77 +674,282 @@
         rasterAndApply(b64ToText(e.data.svg), e.data.source || 'url', e.data.source_url || '', btn);
         return;
       }
+      if (e.data && e.data.network && data && data.url && (action === 'apply_search' || action === 'apply_url')) {
+        browserApply(data.url, action === 'apply_search' ? 'search' : 'url', btn, e.message);
+        return;
+      }
       status(e.message, 'err');
     });
   }
 
+  /* ---------------------------------------------------------- confirm -- */
+  function confirmBox(title, text, okLabel, danger) {
+    return new Promise(function (resolve) {
+      var done = false;
+      var m = openModal(
+        '<div class="ik-mh"><div class="ik-mh-icon">' + ic(danger ? 'alert' : 'info') + '</div><div class="ik-mh-t"><h3>' + esc(title) + '</h3></div></div>' +
+        '<p class="ik-confirm-text">' + esc(text) + '</p>' +
+        '<div class="ik-mfoot"><button type="button" class="ik-btn ik-btn-ghost" data-close>Anuluj</button>' +
+        '<button type="button" class="ik-btn ' + (danger ? 'ik-btn-danger' : 'ik-btn-primary') + '" id="ik-ok">' + esc(okLabel) + '</button></div>',
+        'ik-confirm'
+      );
+      var observer = new MutationObserver(function () {
+        if (!document.body.contains(m)) { observer.disconnect(); if (!done) resolve(false); }
+      });
+      observer.observe(document.body, { childList: true });
+      $('#ik-ok', m).addEventListener('click', function () { done = true; closeModal(); resolve(true); });
+      setTimeout(function () { var b = $('#ik-ok', m); if (b) b.focus(); }, 30);
+    });
+  }
+
   /* --------------------------------------------------------- settings -- */
-  function openSettings() {
+  var savedSettings = null;
+
+  function readSettingsForm() {
+    var f = $('#ik-setf');
+    if (!f) return null;
+    var out = {};
+    $$('[data-key]', f).forEach(function (el) {
+      var k = el.getAttribute('data-key');
+      if (el.type === 'checkbox' && el.hasAttribute('data-src')) {
+        out[k] = out[k] || [];
+        if (el.checked) out[k].push(el.value);
+      } else if (el.type === 'checkbox') {
+        out[k] = el.checked ? 'yes' : 'no';
+      } else if (el.type === 'radio') {
+        if (el.checked) out[k] = el.value;
+      } else {
+        out[k] = el.value;
+      }
+    });
+    if (Array.isArray(out.SOURCES)) out.SOURCES = out.SOURCES.join(',');
+    return out;
+  }
+  function settingsDirty() {
+    var cur = readSettingsForm();
+    if (!cur || !savedSettings) return false;
+    return Object.keys(cur).some(function (k) { return String(cur[k]) !== String(savedSettings[k]); });
+  }
+  function updateDirty() {
+    var dirty = settingsDirty();
+    var bar = $('#ik-savebar');
+    if (!bar) return;
+    bar.classList.toggle('ik-dirty', dirty);
+    $('#ik-save').disabled = !dirty;
+    $('#ik-discard').disabled = !dirty;
+    $('#ik-savestate').textContent = dirty ? 'Masz niezapisane zmiany' : 'Wszystkie zmiany zapisane';
+  }
+
+  function fmtBytes(b) {
+    if (b < 1024) return b + ' B';
+    if (b < 1048576) return (b / 1024).toFixed(1).replace('.', ',') + ' KB';
+    return (b / 1048576).toFixed(2).replace('.', ',') + ' MB';
+  }
+
+  function renderSettings() {
     if (!S.env) return;
-    var st = S.env.settings, caps = S.env.caps;
+    var st = S.env.settings, caps = S.env.caps, stats = S.env.stats || { custom: 0, bytes: 0, flash: '' };
+    savedSettings = st;
     var enabled = (st.SOURCES || '').split(',');
-    var m = openModal(
-      '<div class="ik-mh"><div class="ik-mh-icon">' + ic('sliders') + '</div><div class="ik-mh-t"><h3>Ustawienia</h3><p>Ikony v' + esc(S.env.version) + '</p></div>' +
-      '<button type="button" class="ik-icon-btn" data-close aria-label="Zamknij">' + ic('x') + '</button></div>' +
-      '<form id="ik-setf" class="ik-set">' +
-        row('Rozmiar zapisywanych ikon', sel('ICON_SIZE', [['128', '128 × 128 px'], ['256', '256 × 256 px (zalecane)'], ['512', '512 × 512 px']], st.ICON_SIZE), 'Ikony są skalowane z zachowaniem proporcji i przezroczystości.') +
-        row('Aktualizuj szablony XML (Native)', sel('UPDATE_TEMPLATES', [['yes', 'Tak (zalecane)'], ['no', 'Nie']], st.UPDATE_TEMPLATES), 'Zapisuje ikonę w znaczniku &lt;Icon&gt; szablonu użytkownika, dzięki czemu przetrwa edycję/aktualizację kontenera.') +
-        row('Wartość &lt;Icon&gt; w szablonie', sel('TEMPLATE_ICON_MODE', [['auto', 'Automatycznie'], ['local', 'Zawsze plik lokalny (file://)'], ['remote', 'Adres źródłowy, gdy dostępny']], st.TEMPLATE_ICON_MODE), 'Automatycznie: link źródłowy dla PNG, plik z pendrive dla SVG/uploadu.') +
-        row('Źródła wyszukiwania', (S.env.sources || []).map(function (s) {
-          return '<label class="ik-check"><input type="checkbox" name="SOURCES[]" value="' + esc(s.id) + '"' + (enabled.indexOf(s.id) !== -1 ? ' checked' : '') + '><span>' + esc(s.label) + '</span></label>';
-        }).join(''), 'Indeksy są pobierane raz na 24 h i przechowywane w RAM.') +
-        row('Serwer plików ikon', sel('CDN', [['github', 'GitHub (raw.githubusercontent.com)'], ['jsdelivr', 'jsDelivr CDN']], st.CDN), '') +
-        row('Liczba wyników', sel('MAX_RESULTS', [['24', '24'], ['60', '60'], ['120', '120']], st.MAX_RESULTS), '') +
-        row('Okresowa kontrola cache', sel('AUTO_SYNC', [['yes', 'Włączona'], ['no', 'Wyłączona']], st.AUTO_SYNC) + ' ' +
-          sel('SYNC_INTERVAL', [['10', 'co 10 min'], ['15', 'co 15 min'], ['30', 'co 30 min'], ['60', 'co 60 min']], st.SYNC_INTERVAL), 'Zadanie cron przywraca ikony, jeśli Unraid je usunie (np. po odtworzeniu docker.img lub restarcie usługi Docker).') +
-        '<div class="ik-caps">Możliwości serwera: ' + cap('PHP GD', caps.gd) + cap('WEBP', caps.webp) + cap('Imagick SVG', caps.imagick) + cap('rsvg-convert', caps.rsvg) +
-          (!caps.imagick && !caps.rsvg ? '<span class="ik-hint"> SVG konwertowane w przeglądarce.</span>' : '') + '</div>' +
-        '<div class="ik-mfoot">' +
-          '<button type="button" class="ik-btn ik-btn-ghost" id="ik-reindex">' + ic('refresh') + '<span>Odśwież indeksy ikon</span></button>' +
-          '<span class="ik-grow"></span>' +
-          '<button type="button" class="ik-btn ik-btn-ghost" data-close>Anuluj</button>' +
-          '<button type="submit" class="ik-btn ik-btn-primary">' + ic('check') + '<span>Zapisz</span></button>' +
-        '</div>' +
-      '</form><div class="ik-mstatus" id="ik-mstatus"></div>',
-      'ik-settings'
-    );
-    $('#ik-setf', m).addEventListener('submit', function (e) {
-      e.preventDefault();
-      var fd = new FormData(this), srcs = fd.getAll('SOURCES[]');
-      fd.delete('SOURCES[]');
-      fd.append('SOURCES', srcs.join(','));
-      var btn = e.submitter || $('#ik-setf button[type=submit]', m);
+
+    function seg(key, opts) {
+      return '<div class="ik-seg ik-seg-form">' + opts.map(function (o) {
+        return '<label class="ik-seg-opt"><input type="radio" name="' + key + '" data-key="' + key + '" value="' + o[0] + '"' + (String(st[key]) === o[0] ? ' checked' : '') + '><span>' + o[1] + '</span></label>';
+      }).join('') + '</div>';
+    }
+    function sw(key, label) {
+      return '<label class="ik-switch"><input type="checkbox" data-key="' + key + '"' + (st[key] === 'yes' ? ' checked' : '') + '><span class="ik-switch-ui"></span><span>' + label + '</span></label>';
+    }
+    function sel(key, opts) {
+      return '<select class="ik-select" data-key="' + key + '">' + opts.map(function (o) {
+        return '<option value="' + o[0] + '"' + (String(st[key]) === o[0] ? ' selected' : '') + '>' + o[1] + '</option>';
+      }).join('') + '</select>';
+    }
+    function row(label, hint, ctl) {
+      return '<div class="ik-set-row"><div class="ik-set-l"><strong>' + label + '</strong>' + (hint ? '<p class="ik-hint">' + hint + '</p>' : '') + '</div><div class="ik-set-c">' + ctl + '</div></div>';
+    }
+    function card(icon, title, body) {
+      return '<section class="ik-set-card"><h3>' + ic(icon) + '<span>' + title + '</span></h3>' + body + '</section>';
+    }
+
+    $('#ik-settings').innerHTML =
+      '<form id="ik-setf" class="ik-set-grid" autocomplete="off">' +
+        card('image', 'Format ikon',
+          row('Rozmiar zapisywanych ikon', 'Kwadratowy PNG z przezroczystością. Unraid wyświetla ikony w małym rozmiarze, 256 px wystarcza nawet na ekranach Retina.',
+            seg('ICON_SIZE', [['128', '128 px'], ['256', '256 px'], ['512', '512 px']]))) +
+        card('box', 'Kontenery natywne (szablony XML)',
+          row('Zapisuj ikonę w szablonie', 'Aktualizuje znacznik &lt;Icon&gt; w /boot/config/plugins/dockerMan/templates-user, dzięki czemu ikona przetrwa edycję i aktualizację kontenera. Kopia szablonu jest robiona automatycznie.',
+            sw('UPDATE_TEMPLATES', 'Włączone')) +
+          row('Wartość znacznika &lt;Icon&gt;', 'Automatycznie: adres źródłowy dla plików PNG z sieci, plik z pendrive dla SVG i przesłanych plików.',
+            sel('TEMPLATE_ICON_MODE', [['auto', 'Automatycznie (zalecane)'], ['local', 'Zawsze plik z pendrive (file://)'], ['remote', 'Adres źródłowy, gdy dostępny']]))) +
+        card('search', 'Wyszukiwarka ikon',
+          row('Kolekcje', 'Indeksy są pobierane raz na dobę i trzymane w RAM. Gdy serwer nie ma internetu, pobiera je przeglądarka.',
+            (S.env.sources || []).map(function (s) {
+              return '<label class="ik-switch"><input type="checkbox" data-key="SOURCES" data-src value="' + esc(s.id) + '"' + (enabled.indexOf(s.id) !== -1 ? ' checked' : '') + '><span class="ik-switch-ui"></span><span>' + esc(s.label) + '</span></label>';
+            }).join('')) +
+          row('Serwer plików', 'Skąd pobierać podglądy i pliki ikon. Przy błędzie wtyczka sama spróbuje drugiego.',
+            seg('CDN', [['github', 'GitHub'], ['jsdelivr', 'jsDelivr']])) +
+          row('Liczba wyników', '', seg('MAX_RESULTS', [['24', '24'], ['60', '60'], ['120', '120']])) +
+          '<div class="ik-set-actions"><button type="button" class="ik-btn ik-btn-ghost ik-btn-sm" id="ik-reindex">' + ic('refresh') + '<span>Pobierz indeksy teraz</span></button>' +
+          '<button type="button" class="ik-btn ik-btn-ghost ik-btn-sm" id="ik-clearcache">' + ic('trash') + '<span>Wyczyść cache wyszukiwarki</span></button><span class="ik-hint" id="ik-idxstate"></span></div>') +
+        card('refresh', 'Automatyczna synchronizacja',
+          row('Okresowa kontrola cache', 'Zadanie cron sprawdza sumy kontrolne i przywraca ikony, jeśli Unraid je usunie (np. po odtworzeniu docker.img). Ikony są też przywracane przy starcie Dockera i macierzy.',
+            sw('AUTO_SYNC', 'Włączona') + '<div class="ik-inline">' + sel('SYNC_INTERVAL', [['10', 'co 10 minut'], ['15', 'co 15 minut'], ['30', 'co 30 minut'], ['60', 'co godzinę']]) + '</div>')) +
+        card('database', 'Dane i konserwacja',
+          '<div class="ik-stats">' +
+            '<div><strong>' + stats.custom + '</strong><span>własnych ikon</span></div>' +
+            '<div><strong>' + fmtBytes(stats.bytes) + '</strong><span>na pendrive</span></div>' +
+            '<div><strong>v' + esc(S.env.version) + '</strong><span>wersja wtyczki</span></div>' +
+          '</div>' +
+          '<p class="ik-hint">Kopie ikon: <code>' + esc(stats.flash) + '/icons</code>, oryginały: <code>' + esc(stats.flash) + '/originals</code>, kopie szablonów: <code>' + esc(stats.flash) + '/backup</code>.</p>' +
+          '<div class="ik-caps">Serwer: ' + cap('PHP GD', caps.gd) + cap('WEBP', caps.webp) + cap('Imagick SVG', caps.imagick) + cap('rsvg-convert', caps.rsvg) + '</div>' +
+          '<div class="ik-set-actions">' +
+            '<button type="button" class="ik-btn ik-btn-ghost ik-btn-sm" id="ik-syncnow">' + ic('refresh') + '<span>Synchronizuj teraz</span></button>' +
+            '<button type="button" class="ik-btn ik-btn-danger-ghost ik-btn-sm" id="ik-restoreall"' + (stats.custom ? '' : ' disabled') + '>' + ic('undo') + '<span>Przywróć wszystkie domyślne ikony</span></button>' +
+          '</div>') +
+      '</form>' +
+      '<div class="ik-savebar ik-glass" id="ik-savebar">' +
+        '<span class="ik-savestate" id="ik-savestate"></span><span class="ik-grow"></span>' +
+        '<button type="button" class="ik-btn ik-btn-ghost ik-btn-sm" id="ik-defaults">Ustawienia domyślne</button>' +
+        '<button type="button" class="ik-btn ik-btn-ghost" id="ik-discard">Cofnij</button>' +
+        '<button type="button" class="ik-btn ik-btn-primary" id="ik-save">' + ic('check') + '<span>Zapisz</span></button>' +
+      '</div>';
+
+    var f = $('#ik-setf');
+    f.addEventListener('change', updateDirty);
+    f.addEventListener('submit', function (e) { e.preventDefault(); });
+    updateDirty();
+
+    $('#ik-save').addEventListener('click', function () {
+      var btn = this, vals = readSettingsForm();
       busy(btn, true);
-      api('settings', fd).then(function (j) {
+      api('settings', vals).then(function (j) {
         S.env.settings = j.settings;
         toast('Zapisano ustawienia.');
-        closeModal();
-      }).catch(function (err) { status(err.message, 'err'); busy(btn, false); });
+        renderSettings();
+      }).catch(function (e) { toast(e.message, 'err'); busy(btn, false); });
     });
-    $('#ik-reindex', m).addEventListener('click', function () {
+    $('#ik-discard').addEventListener('click', renderSettings);
+    $('#ik-defaults').addEventListener('click', function () {
+      var btn = this;
+      confirmBox('Ustawienia domyślne', 'Przywrócić domyślne ustawienia wtyczki? Ikony kontenerów nie zostaną zmienione.', 'Przywróć ustawienia', false).then(function (ok) {
+        if (!ok) return;
+        busy(btn, true);
+        api('settings_reset', {}).then(function (j) {
+          S.env.settings = j.settings;
+          toast('Przywrócono ustawienia domyślne.');
+          renderSettings();
+        }).catch(function (e) { toast(e.message, 'err'); busy(btn, false); });
+      });
+    });
+    $('#ik-reindex').addEventListener('click', function () {
+      var btn = this, out = $('#ik-idxstate');
+      busy(btn, true);
+      out.textContent = 'Pobieranie…';
+      api('refresh_index', {}).then(function (j) {
+        var failed = Object.keys(j.indexes).filter(function (k) { return typeof j.indexes[k] !== 'number'; });
+        var p = failed.length ? importIndexesFromBrowser(failed) : Promise.resolve([]);
+        return p.then(function (viaBrowser) {
+          out.textContent = Object.keys(j.indexes).map(function (k) {
+            var v = j.indexes[k];
+            if (typeof v === 'number') return srcLabel(k) + ': ' + v;
+            return srcLabel(k) + ': ' + (viaBrowser.indexOf(k) !== -1 ? 'pobrano przez przeglądarkę' : 'błąd');
+          }).join(' · ');
+          if (failed.length && viaBrowser.length < failed.length) toast('Nie udało się pobrać części indeksów – sprawdź zakładkę Diagnostyka.', 'warn');
+        });
+      }).catch(function (e) { out.textContent = ''; toast(e.message, 'err'); }).then(function () { busy(btn, false); });
+    });
+    $('#ik-clearcache').addEventListener('click', function () {
       var btn = this;
       busy(btn, true);
-      status('Pobieranie indeksów ikon…', 'busy');
-      api('refresh_index', {}).then(function (j) {
-        var parts = Object.keys(j.indexes).map(function (k) {
-          var v = j.indexes[k];
-          return srcLabel(k) + ': ' + (typeof v === 'number' ? v + ' ikon' : v);
-        });
-        status(parts.join(' · '), 'ok');
-      }).catch(function (err) { status(err.message, 'err'); }).then(function () { busy(btn, false); });
+      api('clear_cache', {}).then(function (j) {
+        $('#ik-idxstate').textContent = 'Usunięto ' + j.removed + ' indeks(y) z cache.';
+      }).catch(function (e) { toast(e.message, 'err'); }).then(function () { busy(btn, false); });
     });
-  }
-  function row(label, ctl, hint) {
-    return '<div class="ik-set-row"><div class="ik-set-l">' + label + '</div><div class="ik-set-c">' + ctl + (hint ? '<p class="ik-hint">' + hint + '</p>' : '') + '</div></div>';
-  }
-  function sel(name, opts, val) {
-    return '<select class="ik-select" name="' + name + '">' + opts.map(function (o) {
-      return '<option value="' + o[0] + '"' + (String(val) === o[0] ? ' selected' : '') + '>' + o[1] + '</option>';
-    }).join('') + '</select>';
+    $('#ik-syncnow').addEventListener('click', function () { sync(this); });
+    $('#ik-restoreall').addEventListener('click', function () {
+      var btn = this;
+      confirmBox('Przywrócić wszystkie ikony?', 'Wszystkie własne ikony (' + stats.custom + ') zostaną usunięte, a kontenery dostaną z powrotem swoje domyślne ikony. Tej operacji nie można cofnąć.', 'Przywróć wszystkie', true).then(function (ok) {
+        if (!ok) return;
+        busy(btn, true);
+        api('restore_all', {}).then(function (j) {
+          (j.warnings || []).forEach(function (w) { toast(w, 'warn'); });
+          toast('Przywrócono domyślne ikony: ' + j.restored.length);
+          return load(true).then(renderSettings);
+        }).catch(function (e) { toast(e.message, 'err'); busy(btn, false); });
+      });
+    });
   }
   function cap(label, on) {
     return '<span class="ik-cap ' + (on ? 'ik-cap-on' : 'ik-cap-off') + '">' + ic(on ? 'check' : 'x') + label + '</span>';
   }
+  window.addEventListener('beforeunload', function (e) {
+    if (page === 'settings' && settingsDirty()) { e.preventDefault(); e.returnValue = ''; }
+  });
 
-  load();
+  /* ------------------------------------------------------ diagnostics -- */
+  var diagData = null;
+  function renderDiag(force) {
+    var box = $('#ik-diag');
+    if (diagData && !force) { drawDiag(); return; }
+    box.innerHTML = '<div class="ik-empty"><span class="ik-spin"></span> Trwa test: Docker, zapis plików, DNS, połączenia HTTPS…</div>';
+    var browser = browserNetTest();
+    api('diag', {}).then(function (j) {
+      return browser.then(function (b) {
+        diagData = j.checks.concat(b);
+        drawDiag();
+      });
+    }).catch(function (e) {
+      box.innerHTML = '<div class="ik-empty ik-error">' + ic('alert') + ' ' + esc(e.message) + '</div>';
+    });
+  }
+  function browserNetTest() {
+    var url = 'https://raw.githubusercontent.com/selfhst/icons/main/png/docker.png';
+    var t0 = Date.now();
+    return fetch(url, { mode: 'cors', credentials: 'omit', cache: 'no-store' }).then(function (r) {
+      return [{ group: 'Przeglądarka', label: 'Dostęp przeglądarki do GitHub', status: r.ok ? 'ok' : 'warn', detail: r.ok ? (Date.now() - t0) + ' ms (używane jako zapas, gdy serwer nie ma internetu)' : 'HTTP ' + r.status }];
+    }).catch(function () {
+      return [{ group: 'Przeglądarka', label: 'Dostęp przeglądarki do GitHub', status: 'warn', detail: 'brak – zapasowe pobieranie przez przeglądarkę nie zadziała' }];
+    });
+  }
+  function drawDiag() {
+    var box = $('#ik-diag'), groups = {}, order = [];
+    var counts = { ok: 0, warn: 0, error: 0, info: 0 };
+    diagData.forEach(function (c) {
+      if (!groups[c.group]) { groups[c.group] = []; order.push(c.group); }
+      groups[c.group].push(c);
+      counts[c.status] = (counts[c.status] || 0) + 1;
+    });
+    var verdict = counts.error ? ['error', 'Wykryto problemy (' + counts.error + '). Szczegóły poniżej.'] :
+      counts.warn ? ['warn', 'Wszystko działa, ale są ostrzeżenia (' + counts.warn + ').'] : ['ok', 'Wszystko działa poprawnie.'];
+    var mark = { ok: 'check', warn: 'alert', error: 'x', info: 'info' };
+    box.innerHTML =
+      '<div class="ik-diag-head ik-glass ik-st-' + verdict[0] + '">' + ic(mark[verdict[0]]) + '<strong>' + esc(verdict[1]) + '</strong><span class="ik-grow"></span>' +
+        '<button type="button" class="ik-btn ik-btn-ghost ik-btn-sm" id="ik-diagcopy">' + ic('copy') + '<span>Kopiuj raport</span></button>' +
+        '<button type="button" class="ik-btn ik-btn-sm" id="ik-diagrun">' + ic('refresh') + '<span>Uruchom ponownie</span></button></div>' +
+      '<div class="ik-set-grid">' + order.map(function (g) {
+        return '<section class="ik-set-card"><h3>' + esc(g) + '</h3><ul class="ik-diag-list">' + groups[g].map(function (c) {
+          return '<li class="ik-st-' + c.status + '">' + ic(mark[c.status] || 'info') + '<div><strong>' + esc(c.label) + '</strong><span>' + esc(c.detail) + '</span></div></li>';
+        }).join('') + '</ul></section>';
+      }).join('') + '</div>';
+    $('#ik-diagrun').addEventListener('click', function () { renderDiag(true); });
+    $('#ik-diagcopy').addEventListener('click', function () {
+      var txt = 'Ikony v' + (S.env ? S.env.version : '?') + ' – diagnostyka\n' + diagData.map(function (c) {
+        return '[' + c.status.toUpperCase() + '] ' + c.group + ' / ' + c.label + ': ' + c.detail;
+      }).join('\n');
+      var done = function () { toast('Skopiowano raport do schowka.'); };
+      if (navigator.clipboard && window.isSecureContext) {
+        navigator.clipboard.writeText(txt).then(done, function () { fallbackCopy(txt); done(); });
+      } else { fallbackCopy(txt); done(); }
+    });
+  }
+  function fallbackCopy(txt) {
+    var ta = document.createElement('textarea');
+    ta.value = txt; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); } catch (e) { /* ignore */ }
+    document.body.removeChild(ta);
+  }
+
+  load().then(function () { showPage(page); });
 })();
