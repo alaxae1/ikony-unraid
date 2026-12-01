@@ -1,0 +1,100 @@
+<?xml version='1.0' standalone='yes'?>
+<!DOCTYPE PLUGIN [
+<!ENTITY name        "ikony">
+<!ENTITY author      "alaxae1">
+<!ENTITY version     "1.0.0">
+<!ENTITY md5         "3dc8e6388fd108d8a0f4102d44168149">
+<!ENTITY launch      "Docker">
+<!ENTITY github      "alaxae1/ikony-unraid">
+<!ENTITY branch      "main">
+<!ENTITY pluginURL   "https://raw.githubusercontent.com/&github;/&branch;/&name;.plg">
+<!ENTITY packageName "&name;-&version;-noarch-1">
+<!ENTITY packageFile "&packageName;.txz">
+<!ENTITY packageURL  "https://raw.githubusercontent.com/&github;/&branch;/archive/&packageFile;">
+<!ENTITY pluginLOC   "/boot/config/plugins/&name;">
+<!ENTITY emhttpLOC   "/usr/local/emhttp/plugins/&name;">
+]>
+
+<PLUGIN name="&name;"
+        author="&author;"
+        version="&version;"
+        launch="&launch;"
+        pluginURL="&pluginURL;"
+        support="https://github.com/&github;/issues"
+        icon="image"
+        min="6.12.0">
+
+<CHANGES>
+###1.0.0
+- Pierwsze wydanie: zakładka Docker → Ikony.
+- Wykrywanie kontenerów natywnych (dockerMan), Docker Compose i innych.
+- Zmiana ikony: wyszukiwarka (homarr-labs/dashboard-icons, selfh.st/icons, walkxcode), URL, upload z dysku/schowka.
+- Konwersja do kwadratowego PNG (PHP GD), SVG rasteryzowane w przeglądarce, gdy serwer nie ma Imagick/rsvg.
+- Trwałość: kopie na pendrive, wstrzykiwanie do cache Unraid, przywracanie przy docker_started/started i przez cron.
+- Przywracanie domyślnej ikony (wraz z oryginalnym znacznikiem Icon w szablonie XML).
+</CHANGES>
+
+<!-- Remove packages of older versions -->
+<FILE Run="/bin/bash">
+<INLINE>
+for f in &pluginLOC;/&name;-*.txz; do
+  [ -e "$f" ] || continue
+  [ "$(basename "$f")" = "&packageFile;" ] || rm -f "$f"
+done
+</INLINE>
+</FILE>
+
+<!-- Package (downloaded only if not already present on the flash drive) -->
+<FILE Name="&pluginLOC;/&packageFile;" Run="upgradepkg --install-new">
+<URL>&packageURL;</URL>
+<MD5>&md5;</MD5>
+</FILE>
+
+<!-- Post-install -->
+<FILE Run="/bin/bash">
+<INLINE>
+set -e
+mkdir -p &pluginLOC;/icons &pluginLOC;/originals &pluginLOC;/backup/templates
+if [ ! -f &pluginLOC;/&name;.cfg ]; then
+  cat > &pluginLOC;/&name;.cfg &lt;&lt;'CFG'
+ICON_SIZE="256"
+UPDATE_TEMPLATES="yes"
+TEMPLATE_ICON_MODE="auto"
+SOURCES="homarr,selfhst,walkxcode"
+CDN="github"
+MAX_RESULTS="60"
+AUTO_SYNC="yes"
+SYNC_INTERVAL="30"
+CFG
+fi
+chmod 755 &emhttpLOC;/scripts/*.sh &emhttpLOC;/event/* 2&gt;/dev/null || true
+mkdir -p /tmp/&name;
+# (re)write the cron safety net according to settings
+php &emhttpLOC;/include/cli.php cron &gt;/dev/null 2&gt;&amp;1 || true
+# restore icons now if Docker is running
+if [ -S /var/run/docker.sock ]; then
+  &emhttpLOC;/scripts/restore_icons.sh --quiet &lt;/dev/null &gt;/dev/null 2&gt;&amp;1 &amp;
+fi
+echo ""
+echo "----------------------------------------------------"
+echo " &name; &version; zainstalowano: Docker -> Ikony"
+echo "----------------------------------------------------"
+echo ""
+</INLINE>
+</FILE>
+
+<!-- Uninstall: removes the code; icons, settings and template backups stay on the flash drive -->
+<FILE Run="/bin/bash" Method="remove">
+<INLINE>
+removepkg &packageName; 2&gt;/dev/null || true
+rm -rf &emhttpLOC; /tmp/&name;
+rm -f &pluginLOC;/&name;.cron &pluginLOC;/&name;-*.txz
+[ -x /usr/local/sbin/update_cron ] &amp;&amp; /usr/local/sbin/update_cron
+echo ""
+echo "&name; odinstalowano. Ikony i ustawienia pozostały w &pluginLOC;"
+echo "(usuń katalog ręcznie, jeśli nie są już potrzebne)."
+echo ""
+</INLINE>
+</FILE>
+
+</PLUGIN>

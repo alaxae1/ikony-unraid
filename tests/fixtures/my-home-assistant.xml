@@ -1,0 +1,6 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>home-assistant</Name>
+  <Repository>ghcr.io/home-assistant/home-assistant:stable</Repository>
+  <Icon/>
+</Container>

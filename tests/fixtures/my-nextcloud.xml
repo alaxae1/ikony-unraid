@@ -1,0 +1,6 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>nextcloud</Name>
+  <Repository>nextcloud:29</Repository>
+  <Network>bridge</Network>
+</Container>

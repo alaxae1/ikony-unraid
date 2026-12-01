@@ -1,0 +1,4 @@
+#!/bin/bash
+# Ikony: array started (after Compose Manager autostart) - restore custom icons.
+( sleep 20; /usr/local/emhttp/plugins/ikony/scripts/restore_icons.sh --wait --quiet ) </dev/null >/dev/null 2>&1 &
+exit 0
