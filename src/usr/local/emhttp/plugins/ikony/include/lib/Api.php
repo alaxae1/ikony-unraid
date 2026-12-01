@@ -57,6 +57,8 @@ final class Api
                 return ['env' => self::env()];
 
             case 'search':
+                // Answer well before the browser gives up (it then downloads indexes itself).
+                Http::setDeadline(20);
                 return Search::run((string)($_POST['q'] ?? ''));
 
             case 'apply_search':
@@ -67,6 +69,7 @@ final class Api
                     throw new IkonyException('Ten adres nie pochodzi z wyników wyszukiwania.', 422);
                 }
                 $name = self::name();
+                Http::setDeadline(25);
                 try {
                     return self::applyRemote($name, $url, 'search', $size);
                 } catch (IkonyException $e) {
@@ -78,6 +81,7 @@ final class Api
                 }
 
             case 'apply_url':
+                Http::setDeadline(25);
                 return self::applyRemote(self::name(), (string)($_POST['url'] ?? ''), 'url', $size);
 
             case 'upload':
@@ -143,6 +147,7 @@ final class Api
                 return ['source' => $id, 'count' => count(Search::importIndex($id, $body))];
 
             case 'diag':
+                Http::resetFailures();
                 return ['checks' => Diagnostics::run()];
 
             case 'settings':
@@ -158,6 +163,8 @@ final class Api
                 return ['settings' => Config::save($in)];
 
             case 'refresh_index':
+                Http::resetFailures();
+                Http::setDeadline(45);
                 $removed = Search::clearCache();
                 $status = [];
                 foreach (Config::sources() as $id) {

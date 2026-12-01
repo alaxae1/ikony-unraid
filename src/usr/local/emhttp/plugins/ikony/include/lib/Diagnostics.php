@@ -61,12 +61,12 @@ final class Diagnostics
                 'GitHub (raw)' => 'https://raw.githubusercontent.com/selfhst/icons/main/png/docker.png',
                 'jsDelivr CDN' => 'https://cdn.jsdelivr.net/gh/selfhst/icons/png/docker.png',
             ] as $label => $url) {
-                $a = Http::attempt($url, 2 * 1048576, 15, false);
+                $a = Http::attempt($url, 2 * 1048576, 8, false);
                 if ($a['errno'] === 0 && $a['code'] === 200) {
                     $add('Sieć', "HTTPS: {$label}", 'ok', sprintf('%.0f ms, IP %s', $a['time'] * 1000, $a['ip']));
                     continue;
                 }
-                $b = Http::attempt($url, 2 * 1048576, 15, true);
+                $b = Http::attempt($url, 2 * 1048576, 8, true);
                 if ($b['errno'] === 0 && $b['code'] === 200) {
                     $add('Sieć', "HTTPS: {$label}", 'warn', 'działa tylko po wymuszeniu IPv4 (wtyczka robi to automatycznie). Pierwsza próba: '
                         . ($a['errno'] ? Http::describe($a['errno'], $a['error']) : 'HTTP ' . $a['code']));

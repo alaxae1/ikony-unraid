@@ -46,9 +46,18 @@ final class Http
         if (!function_exists('curl_init')) {
             throw new IkonyException('Brak rozszerzenia PHP cURL.', 500);
         }
-        $res = self::attempt($url, $maxBytes, $timeout, false);
-        if ($res['errno'] !== 0 && in_array($res['errno'], self::NETWORK_ERRNOS, true)) {
-            $retry = self::attempt($url, $maxBytes, $timeout, true);
+        $host = strtolower((string)parse_url($url, PHP_URL_HOST));
+        $recent = self::recentFailure($host);
+        if ($recent !== null) {
+            // Same host failed moments ago: do not make the user wait for another timeout.
+            throw new IkonyException($recent . " [{$host}]", 502, ['network' => true, 'cached' => true]);
+        }
+        $res = self::attempt($url, $maxBytes, self::budget($timeout), false);
+        // Retry with IPv4 + explicit CA bundle, but only when the first attempt failed
+        // quickly (DNS/connect/TLS). A full timeout would only double the waiting time.
+        if ($res['errno'] !== 0 && in_array($res['errno'], self::NETWORK_ERRNOS, true)
+            && $res['errno'] !== 28 && self::remaining() > 3) {
+            $retry = self::attempt($url, $maxBytes, self::budget($timeout), true);
             if ($retry['errno'] === 0) {
                 $res = $retry;
             }
@@ -57,10 +66,12 @@ final class Http
             throw new IkonyException(sprintf('Plik jest za duży (limit %d MB).', (int)($maxBytes / 1048576)), 413);
         }
         if ($res['errno'] !== 0) {
-            $host = (string)parse_url($url, PHP_URL_HOST);
+            $msg = self::describeError($res['errno'], $res['error']);
             log_msg("download failed: {$host} curl#{$res['errno']} {$res['error']}");
-            throw new IkonyException(self::describeError($res['errno'], $res['error']) . " [{$host}]", 502, ['network' => true]);
+            self::rememberFailure($host, $msg);
+            throw new IkonyException($msg . " [{$host}]", 502, ['network' => true]);
         }
+        self::forgetFailure($host);
         $code = $res['code'];
         if ($code >= 400 || $code === 0) {
             $msg = $code === 404 ? 'Nie znaleziono pliku pod podanym adresem (HTTP 404).' : "Serwer zwrócił błąd HTTP {$code}.";
@@ -73,6 +84,92 @@ final class Http
             throw new IkonyException('Serwer zwrócił pusty plik.', 502);
         }
         return ['body' => $res['body'], 'type' => $res['type'], 'url' => $res['url'] ?: $url];
+    }
+
+    /** Absolute time (microtime) after which no new download is started in this request. */
+    private static ?float $deadline = null;
+
+    /** Seconds a failed host is skipped (no internet, DNS, firewall) before it is tried again. */
+    public const FAIL_TTL = 90;
+
+    /** @var array<string,array{t:int,msg:string}>|null */
+    private static ?array $failures = null;
+
+    /** Limit the total time spent downloading in the current request (null = no limit). */
+    public static function setDeadline(?float $seconds): void
+    {
+        self::$deadline = $seconds === null ? null : microtime(true) + $seconds;
+    }
+
+    public static function remaining(): float
+    {
+        return self::$deadline === null ? 3600.0 : self::$deadline - microtime(true);
+    }
+
+    private static function budget(int $timeout): int
+    {
+        $left = (int)floor(self::remaining());
+        if ($left < 2) {
+            throw new IkonyException('Przekroczono łączny czas pobierania – serwer nie odpowiada wystarczająco szybko.', 504, ['network' => true]);
+        }
+        return max(2, min($timeout, $left));
+    }
+
+    private static function failFile(): string
+    {
+        return Paths::tmp() . '/netfail.json';
+    }
+
+    /** @return array<string,array{t:int,msg:string}> */
+    private static function failures(): array
+    {
+        if (self::$failures === null) {
+            $f = Fs::readJson(self::failFile());
+            self::$failures = [];
+            foreach ($f as $h => $v) {
+                if (is_array($v) && isset($v['t'], $v['msg']) && time() - (int)$v['t'] < self::FAIL_TTL) {
+                    self::$failures[(string)$h] = ['t' => (int)$v['t'], 'msg' => (string)$v['msg']];
+                }
+            }
+        }
+        return self::$failures;
+    }
+
+    public static function recentFailure(string $host): ?string
+    {
+        $f = self::failures();
+        return isset($f[$host]) && time() - $f[$host]['t'] < self::FAIL_TTL ? $f[$host]['msg'] : null;
+    }
+
+    private static function rememberFailure(string $host, string $msg): void
+    {
+        self::failures();
+        self::$failures[$host] = ['t' => time(), 'msg' => $msg];
+        self::saveFailures();
+    }
+
+    private static function forgetFailure(string $host): void
+    {
+        if (isset(self::failures()[$host])) {
+            unset(self::$failures[$host]);
+            self::saveFailures();
+        }
+    }
+
+    /** Forget all remembered failures (Diagnostics and "refresh index" always really try). */
+    public static function resetFailures(): void
+    {
+        self::$failures = [];
+        @unlink(self::failFile());
+    }
+
+    private static function saveFailures(): void
+    {
+        try {
+            Fs::writeJson(self::failFile(), self::$failures ?? []);
+        } catch (IkonyException $e) {
+            // /tmp not writable: the in-memory copy still helps within this request.
+        }
     }
 
     /** Proxy configured in Unraid (proxy.ini), or '' for a direct connection. */
@@ -113,7 +210,7 @@ final class Http
         $opts = [
             CURLOPT_FOLLOWLOCATION => true,
             CURLOPT_MAXREDIRS      => 5,
-            CURLOPT_CONNECTTIMEOUT => 10,
+            CURLOPT_CONNECTTIMEOUT => min(6, $timeout),
             CURLOPT_TIMEOUT        => $timeout,
             CURLOPT_USERAGENT      => self::UA,
             CURLOPT_ENCODING       => '',
@@ -182,8 +279,11 @@ final class Http
             try {
                 return self::get($u, $maxBytes, $timeout);
             } catch (IkonyException $e) {
+                if ($e->getCode() === 504 && $last !== null) {
+                    throw $last; // out of time: report the real cause, not the deadline
+                }
                 $last = $e;
-                if ($e->getCode() === 413) {
+                if ($e->getCode() === 413 || $e->getCode() === 504) {
                     throw $e;
                 }
             }

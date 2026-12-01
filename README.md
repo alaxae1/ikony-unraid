@@ -52,7 +52,12 @@ Wtyczka wykorzystuje ten mechanizm zamiast z nim walczyć:
 
 Serwer pobiera pliki przez cURL z proxy z Unraid (`proxy.ini`). Przy błędzie sieci ponawia próbę z wymuszonym IPv4
 i jawnym pakietem CA, a potem próbuje drugiego serwera (GitHub ↔ jsDelivr). Jeśli serwer nie ma internetu wcale,
-przeglądarka pobiera indeks lub ikonę, konwertuje ją na `<canvas>` do PNG i wysyła na serwer. Zakładka **Diagnostyka**
+przeglądarka pobiera indeks lub ikonę, konwertuje ją na `<canvas>` do PNG i wysyła na serwer.
+
+Żadna operacja nie może „wisieć”: wyszukiwanie po stronie serwera ma łączny limit 20 s (pobranie ikony 25 s),
+połączenie 6 s, a host, który właśnie zawiódł, jest przez 90 s pomijany od razu (`/tmp/ikony/netfail.json`).
+Przeglądarka czeka na serwer najwyżej 30 s (pobranie ikony 35 s) i wtedy sama przejmuje pobieranie. Przycisk
+„Odśwież indeksy” i Diagnostyka zawsze próbują od nowa. Zakładka **Diagnostyka**
 pokazuje, co dokładnie blokuje pobieranie (DNS, certyfikaty, proxy, zapora), a „Kopiuj raport” ułatwia zgłoszenie problemu.
 
 ### Wyszukiwarka
@@ -137,6 +142,7 @@ Przed wydaniem uzupełnij `CHANGELOG.md` i sekcję `<CHANGES>` w `ikony.plg`, zb
 tests/setup_root.sh /tmp/ikony-root                     # atrapa systemu plików Unraid
 IKONY_TEST_ROOT=/tmp/ikony-root IKONY_DOCKER_FIXTURE=$PWD/tests/fixtures/containers.json php tests/unit.php
 tests/api_test.sh                                       # testy API (OFFLINE=1 pomija testy sieciowe)
+tests/blackhole_test.sh                                 # serwer bez internetu („martwe” proxy): brak zawieszeń
 IKONY_TEST_ROOT=/tmp/ikony-root IKONY_DOCKER_FIXTURE=$PWD/tests/fixtures/containers.json \
   php -S 127.0.0.1:8099 tests/server.php                # podgląd UI: http://127.0.0.1:8099/?theme=black
 ```

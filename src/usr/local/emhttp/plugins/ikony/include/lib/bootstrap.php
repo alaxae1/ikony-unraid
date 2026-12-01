@@ -12,7 +12,7 @@ declare(strict_types=1);
 
 namespace Ikony;
 
-const VERSION = '1.1.0';
+const VERSION = '1.1.1';
 const PLUGIN  = 'ikony';
 
 /** Error with a user-facing (Polish) message and an HTTP status code. */

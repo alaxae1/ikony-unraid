@@ -2,7 +2,7 @@
 /* Unit tests (no framework): IKONY_TEST_ROOT=... IKONY_DOCKER_FIXTURE=... php tests/unit.php */
 declare(strict_types=1);
 require dirname(__DIR__) . '/src/usr/local/emhttp/plugins/ikony/include/lib/bootstrap.php';
-use Ikony\{Docker, Templates, ImageTools, Search, IconStore, Config, IkonyException, Paths};
+use Ikony\{Docker, Templates, ImageTools, Search, IconStore, Config, IkonyException, Paths, Http};
 
 $fail = 0; $n = 0;
 function t(string $name, bool $ok, string $info = ''): void {
@@ -146,6 +146,25 @@ t('cron file written', is_file(Paths::cronFile()) && strpos((string)file_get_con
 Config::save(['AUTO_SYNC' => 'no']);
 t('cron file removed', !is_file(Paths::cronFile()));
 Config::save(['AUTO_SYNC' => 'yes', 'SOURCES' => 'homarr,selfhst,walkxcode', 'MAX_RESULTS' => '60']);
+
+echo "Http (deadline / failure cache)\n";
+putenv('IKONY_PROXY=http://127.0.0.1:9');   // closed port: instant "connection refused"
+Http::resetFailures();
+$t0 = microtime(true);
+$e1 = null;
+try { Http::get('https://raw.githubusercontent.com/x/y.png'); } catch (IkonyException $e) { $e1 = $e; }
+t('refused connection -> network error', $e1 !== null && !empty($e1->extra['network']));
+t('failure remembered', Http::recentFailure('raw.githubusercontent.com') !== null);
+$e2 = null;
+try { Http::get('https://raw.githubusercontent.com/x/z.png'); } catch (IkonyException $e) { $e2 = $e; }
+t('second request skipped (cached)', $e2 !== null && !empty($e2->extra['cached']));
+Http::resetFailures();
+t('reset clears failures', Http::recentFailure('raw.githubusercontent.com') === null);
+Http::setDeadline(1);
+t('expired deadline -> 504 network', throws(fn() => Http::get('https://cdn.jsdelivr.net/a.png'), 'łączny czas'));
+Http::setDeadline(null);
+Http::resetFailures();
+putenv('IKONY_PROXY');
 
 echo "\n$n tests, $fail failed\n";
 exit($fail ? 1 : 0);
