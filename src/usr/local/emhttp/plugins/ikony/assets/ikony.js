@@ -137,7 +137,13 @@
   };
   var TYPE_LABEL = { native: 'Native', compose: 'Compose', other: 'Inny' };
   var TYPE_ICON = { native: 'box', compose: 'layers', other: 'package' };
-  var SOURCE_LABEL = { search: 'wyszukiwarka', url: 'adres URL', upload: 'plik z dysku' };
+  var SOURCE_LABEL = { search: 'wyszukiwarka', url: 'adres URL', upload: 'plik z dysku', auto: 'dobrana automatycznie', repair: 'naprawiony plik ikony' };
+  var VIA_LABEL = { label: 'etykieta kontenera', template: 'szablon XML', svg: 'SVG', jpeg: 'JPEG', gif: 'GIF', webp: 'WEBP', bmp: 'BMP' };
+  function viaText(c) {
+    var v = c.via || '';
+    if (v.indexOf('catalog:') === 0) return 'katalog ' + v.slice(8);
+    return VIA_LABEL[v] || v;
+  }
 
   /* ----------------------------------------------------------- layout -- */
   root.innerHTML =
@@ -245,6 +251,18 @@
       ? '<div class="ik-note ik-glass">' + ic('alert') + '<span>' + unsynced.length + ' ' + plural(unsynced.length, 'ikona nie jest', 'ikony nie są', 'ikon nie jest') +
         ' zsynchronizowana z cache Unraid (np. po odtworzeniu docker.img).</span><button type="button" class="ik-btn ik-btn-sm" data-act="sync">' + ic('refresh') + '<span>Napraw teraz</span></button></div>'
       : '';
+    var broken = S.containers.filter(function (c) { return c.broken; });
+    if (broken.length) {
+      $('#ik-notice').innerHTML += '<div class="ik-note ik-glass">' + ic('alert') + '<span>' + broken.length + ' ' + plural(broken.length, 'kontener ma', 'kontenery mają', 'kontenerów ma') +
+        ' uszkodzony plik ikony w cache Unraid (np. SVG zapisany jako PNG), przeglądarka pokazuje wtedy zepsuty obrazek.</span>' +
+        '<button type="button" class="ik-btn ik-btn-sm" data-act="repair">' + ic('refresh') + '<span>Napraw</span></button></div>';
+    }
+    var missingN = S.containers.filter(function (c) { return c.missing; }).length;
+    if (missingN) {
+      $('#ik-notice').innerHTML += '<div class="ik-note ik-glass">' + ic('sparkles') + '<span>' + missingN + ' ' + plural(missingN, 'kontener nie ma', 'kontenery nie mają', 'kontenerów nie ma') +
+        ' ikony. Wtyczka może dobrać ją z katalogów, ale tylko gdy nazwa pasuje dokładnie.</span>' +
+        '<button type="button" class="ik-btn ik-btn-sm" data-act="autofill">' + ic('sparkles') + '<span>Uzupełnij brakujące</span></button></div>';
+    }
     if (S.env && !S.env.caps.gd) {
       $('#ik-notice').innerHTML += '<div class="ik-note ik-glass">' + ic('alert') + '<span>Brak rozszerzenia PHP GD – obsługiwane będą tylko pliki PNG (bez skalowania).</span></div>';
     }
@@ -279,7 +297,10 @@
 
   function card(c) {
     var badges = '<span class="ik-badge ik-t-' + c.type + '" title="' + esc(typeHint(c)) + '">' + ic(TYPE_ICON[c.type]) + TYPE_LABEL[c.type] + '</span>';
-    if (c.custom) badges += '<span class="ik-badge ik-custom" title="Źródło: ' + esc(SOURCE_LABEL[c.source] || 'własne') + '">' + ic('sparkles') + 'Własna</span>';
+    if (c.custom) badges += '<span class="ik-badge ik-custom" title="Źródło: ' + esc(SOURCE_LABEL[c.source] || 'własne') + (c.via ? ' (' + esc(viaText(c)) + ')' : '') + '">' + ic('sparkles') +
+      (c.source === 'auto' ? 'Auto' : (c.source === 'repair' ? 'Naprawiona' : 'Własna')) + '</span>';
+    if (c.broken) badges += '<span class="ik-badge ik-warn" title="Plik ikony w cache Unraid nie jest PNG (wykryty format: ' + esc(c.broken) + ')">' + ic('alert') + 'Uszkodzony plik (' + esc(c.broken) + ')</span>';
+    if (c.missing) badges += '<span class="ik-badge ik-warn" title="Unraid nie ma dla tego kontenera żadnej ikony">' + ic('alert') + 'Bez ikony</span>';
     if (c.custom && !c.synced) badges += '<span class="ik-badge ik-warn" title="Cache Unraid różni się od kopii na pendrive">' + ic('alert') + 'Brak sync.</span>';
     return '<article class="ik-card" data-name="' + esc(c.name) + '">' +
       '<div class="ik-icon"><img src="' + esc(iconSrc(c)) + '" alt="" loading="lazy" onerror="this.onerror=null;this.src=\'' + esc(S.env ? S.env.question : '') + '\'">' +
@@ -316,6 +337,8 @@
     else if (act === 'restore') restore(name, t);
     else if (act === 'forget') forget(name, t);
     else if (act === 'sync') sync(t);
+    else if (act === 'autofill') autofill(t);
+    else if (act === 'repair') repair(t);
   });
   $('#ik-q').addEventListener('input', function () { S.q = this.value.trim(); render(); });
   $('#ik-sync').addEventListener('click', function () { sync(this); });
@@ -341,6 +364,43 @@
       toast('Usunięto zapisaną ikonę: ' + name);
       return load(true);
     }).catch(function (e) { toast(e.message, 'err'); busy(btn, false); });
+  }
+
+  /** Give containers without an icon an exact match from the catalogues. */
+  function autofill(btn) {
+    busy(btn, true);
+    api('autofill', {}, { timeout: 60000 }).then(function (j) {
+      var r = j.autofill, a = r.applied.length, f = r.failed.length;
+      if (a) toast('Dodano ' + a + ' ' + plural(a, 'ikonę', 'ikony', 'ikon') + (f ? '; bez dokładnego dopasowania: ' + f : '') + (r.pending ? '; pozostało do sprawdzenia: ' + r.pending : '') + '.');
+      else if (r.missing) toast('Brak dokładnych dopasowań dla ' + r.missing + ' ' + plural(r.missing, 'kontenera', 'kontenerów', 'kontenerów') + '. Ikonę można wybrać ręcznie.', 'warn');
+      else toast('Wszystkie kontenery mają ikony.');
+      return load(true);
+    }).catch(function (e) { toast(e.message, 'err'); }).then(function () { busy(btn, false); });
+  }
+
+  /** Fix icon files that are not PNGs. What the server cannot rasterize (SVG) is converted here, in the browser. */
+  function repair(btn) {
+    busy(btn, true);
+    var fixed = 0, failed = 0;
+    api('repair', {}, { timeout: 60000 }).then(function (j) {
+      var r = j.repair;
+      fixed = r.fixed.length + r.removed.length;
+      failed = Object.keys(r.failed || {}).length;
+      var todo = (r.needs_browser || []).slice();
+      function next() {
+        if (!todo.length) return Promise.resolve();
+        var name = todo.shift();
+        return api('repair_svg', { name: name }).then(function (s) {
+          return rasterize(b64ToText(s.svg));
+        }).then(function (dataUrl) {
+          return api('apply_data', { name: name, data: dataUrl, source: 'repair' }, { timeout: 60000 });
+        }).then(function () { fixed++; }, function (e) { failed++; toast(name + ': ' + e.message, 'err'); }).then(next);
+      }
+      return next();
+    }).then(function () {
+      toast(fixed ? 'Naprawiono ' + fixed + ' ' + plural(fixed, 'ikonę', 'ikony', 'ikon') + (failed ? ', nie udało się: ' + failed : '') + '.' : (failed ? 'Nie udało się naprawić ' + failed + ' ikon.' : 'Nie znaleziono uszkodzonych ikon.'), failed ? 'warn' : undefined);
+      return load(true);
+    }).catch(function (e) { toast(e.message, 'err'); }).then(function () { busy(btn, false); });
   }
 
   function sync(btn) {
@@ -852,6 +912,13 @@
           row('Liczba wyników', '', seg('MAX_RESULTS', [['24', '24'], ['60', '60'], ['120', '120']])) +
           '<div class="ik-set-actions"><button type="button" class="ik-btn ik-btn-ghost ik-btn-sm" id="ik-reindex">' + ic('refresh') + '<span>Pobierz indeksy teraz</span></button>' +
           '<button type="button" class="ik-btn ik-btn-ghost ik-btn-sm" id="ik-clearcache">' + ic('trash') + '<span>Wyczyść cache wyszukiwarki</span></button><span class="ik-hint" id="ik-idxstate"></span></div>') +
+        card('sparkles', 'Automatyczne ikony',
+          row('Uzupełniaj brakujące ikony', 'Dla kontenera bez żadnej ikony wtyczka próbuje po kolei: etykiety <code>net.unraid.docker.icon</code>, znacznika &lt;Icon&gt; z szablonu i katalogów (tylko dokładna nazwa, nigdy zgadywanie). Nie rusza szablonów XML. Przywrócenie ikony automatycznej wyłącza dla niej to uzupełnianie.',
+            sw('AUTO_FILL', 'Włączone')) +
+          row('Naprawiaj uszkodzone pliki ikon', 'Unraid zapisuje ikonę dokładnie tak, jak ją dostał, także SVG, JPEG albo stronę z błędem, pod nazwą .png. Wtyczka wykrywa to po zawartości pliku i zamienia na prawdziwy PNG.',
+            sw('AUTO_REPAIR', 'Włączone')) +
+          row('Adresy w sieci lokalnej', 'Dotyczy adresów z etykiet kontenerów, szablonów XML i automatycznego uzupełniania: domyślnie serwer pobiera je tylko spod adresów publicznych (nie 192.168.x.x ani 10.x.x.x). Adres wpisany ręcznie w oknie zmiany ikony może wskazywać sieć lokalną zawsze. Adresy zarezerwowane (127.0.0.1, metadane chmury) są blokowane zawsze.',
+            sw('ALLOW_LAN_URLS', 'Zezwalaj'))) +
         card('refresh', 'Automatyczna synchronizacja',
           row('Okresowa kontrola cache', 'Zadanie cron sprawdza sumy kontrolne i przywraca ikony, jeśli Unraid je usunie (np. po odtworzeniu docker.img). Ikony są też przywracane przy starcie Dockera i macierzy.',
             sw('AUTO_SYNC', 'Włączona') + '<div class="ik-inline">' + sel('SYNC_INTERVAL', [['10', 'co 10 minut'], ['15', 'co 15 minut'], ['30', 'co 30 minut'], ['60', 'co godzinę']]) + '</div>')) +

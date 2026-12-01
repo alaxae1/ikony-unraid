@@ -4,10 +4,11 @@
  *
  * Each collection publishes a machine-readable index in its GitHub repo:
  *   homarr-labs/dashboard-icons  -> tree.json   ({"png":[...],"svg":[...],"webp":[...]})
- *   walkxcode/dashboard-icons    -> tree.json   (archived predecessor, same format)
+ *   walkxcode/dashboard-icons    -> tree.json   (archived predecessor; today the same file as homarr)
  *   selfhst/icons                -> index.json  ([{Name, Reference, Light, Dark, Tags}...])
- * The index is downloaded once, reduced to a compact list and cached in RAM
- * (/tmp/ikony) for 24 h. When offline, a stale cache is used. Matching is done
+ * The indexes are downloaded in parallel, reduced to a compact list and cached in RAM
+ * (/tmp/ikony) for 24 h; after that they are re-validated with ETag / If-Modified-Since
+ * (a 304 costs a few hundred bytes). When offline, a stale cache is used. Matching is done
  * locally, so a search costs no API calls and is not subject to GitHub rate limits.
  */
 
@@ -18,6 +19,19 @@ namespace Ikony;
 final class Search
 {
     public const TTL = 86400;
+
+    /** Score an automatic match needs: exact slug (100) or exact slug of a light/dark variant (96-4). */
+    public const AUTO_MIN_SCORE = 96.0;
+
+    /**
+     * Slugs that describe a platform or a role, not an application. They only match when the query
+     * is exactly that word, so "unraid-caddy" never gets the Unraid logo and "docker-socket-proxy"
+     * never gets the Docker whale.
+     */
+    public const GENERIC = [
+        'unraid', 'docker', 'linux', 'server', 'servers', 'app', 'apps', 'web', 'data', 'tools', 'default',
+        'container', 'containers', 'service', 'services', 'demo', 'test', 'my', 'new', 'main', 'core', 'base', 'stack',
+    ];
 
     public const SOURCES = [
         'homarr' => [
@@ -46,10 +60,21 @@ final class Search
         ],
     ];
 
+    /** @var array<string,array<int,array{slug:string,name:string,words:string[]}>> */
+    private static array $memo = [];
+
     /** Hosts the apply endpoint trusts for icon downloads coming from search results. */
     public static function allowedHosts(): array
     {
         return ['raw.githubusercontent.com', 'cdn.jsdelivr.net'];
+    }
+
+    /** Download URL of a catalogue icon (PNG) on the configured CDN. */
+    public static function urlFor(string $source, string $slug, ?string $cdn = null): string
+    {
+        $cdn = $cdn ?? Config::get('CDN');
+        $base = self::SOURCES[$source][$cdn] ?? self::SOURCES[$source]['github'];
+        return $base . rawurlencode($slug) . '.png';
     }
 
     /**
@@ -65,25 +90,14 @@ final class Search
         $limit = $limit ?? (int)Config::get('MAX_RESULTS');
         $cdn = Config::get('CDN');
 
-        $errors = [];
-        $stale = [];
+        [$errors, $stale] = self::load($sources);
         $scored = [];
         $seen = [];
         foreach ($sources as $id) {
-            if (!isset(self::SOURCES[$id])) {
+            if (!isset(self::SOURCES[$id]) || isset($errors[$id])) {
                 continue;
             }
-            try {
-                [$entries, $isStale] = self::index($id);
-                if ($isStale) {
-                    $stale[] = $id;
-                }
-            } catch (IkonyException $e) {
-                $errors[$id] = $e->getMessage();
-                continue;
-            }
-            $base = self::SOURCES[$id][$cdn] ?? self::SOURCES[$id]['github'];
-            foreach ($entries as $e) {
+            foreach (self::entries($id) as $e) {
                 $score = self::score($q, $e['slug'], $e['words']);
                 if ($score <= 0) {
                     continue;
@@ -99,7 +113,7 @@ final class Search
                     'label'  => self::SOURCES[$id]['label'],
                     'slug'   => $e['slug'],
                     'name'   => $e['name'],
-                    'url'    => $base . rawurlencode($e['slug']) . '.png',
+                    'url'    => self::urlFor($id, $e['slug'], $cdn),
                 ];
             }
         }
@@ -112,6 +126,51 @@ final class Search
             'errors'  => $errors,
             'stale'   => $stale,
         ];
+    }
+
+    /**
+     * Best catalogue icon for a list of candidate names (most trustworthy first). The first
+     * candidate wins a tie; a later one only wins with a strictly higher score. Indexes must
+     * already be loaded (see ensure()).
+     *
+     * @param string[] $candidates
+     * @param string[]|null $sources
+     * @return array{score:float,source:string,slug:string,name:string,url:string,query:string}|null
+     */
+    public static function best(array $candidates, ?array $sources = null): ?array
+    {
+        $sources = $sources ?? Config::sources();
+        $cdn = Config::get('CDN');
+        $best = null;
+        foreach ($candidates as $cand) {
+            $q = self::normalize((string)$cand);
+            if (strlen($q) < 2) {
+                continue;
+            }
+            foreach ($sources as $id) {
+                if (!isset(self::SOURCES[$id])) {
+                    continue;
+                }
+                foreach (self::entries($id) as $e) {
+                    $score = self::score($q, $e['slug'], $e['words']);
+                    if ($score <= 0) {
+                        continue;
+                    }
+                    if ($best === null || $score > $best['score']
+                        || ($score === $best['score'] && $q === $best['query'] && strlen($e['slug']) < strlen($best['slug']))) {
+                        $best = [
+                            'score'  => $score,
+                            'source' => $id,
+                            'slug'   => $e['slug'],
+                            'name'   => $e['name'],
+                            'url'    => self::urlFor($id, $e['slug'], $cdn),
+                            'query'  => $q,
+                        ];
+                    }
+                }
+            }
+        }
+        return $best;
     }
 
     public static function normalize(string $s): string
@@ -137,9 +196,14 @@ final class Search
 
         if ($q === $slug || $qc === $sc) return 100;
         if ($q === $baseSlug || $qc === $bc) return 96 - $penalty;
+        if (in_array($baseSlug, self::GENERIC, true)) {
+            return 0; // platform words match only exactly
+        }
         if (strpos($sc, $qc) === 0) return 85 - min(20, strlen($sc) - strlen($qc)) * 0.5 - $penalty;
-        if (strlen($bc) >= 3 && strpos($qc, $bc) === 0) return 75 - $penalty;
-        if (strlen($qc) >= 3 && strpos($sc, $qc) !== false) return 65 - min(20, strlen($sc) - strlen($qc)) * 0.5 - $penalty;
+        // the whole name starts with this slug at a word boundary ("home-assistant-supervisor" -> home-assistant),
+        // never in the middle of a word ("mostek" is not "mos")
+        if (strlen($bc) >= 4 && strncmp($q . '-', $baseSlug . '-', strlen($baseSlug) + 1) === 0) return 75 - $penalty;
+        if (strlen($qc) >= 4 && strpos($sc, $qc) !== false) return 65 - min(20, strlen($sc) - strlen($qc)) * 0.5 - $penalty;
         foreach ($words as $w) {
             if ($w === $qc) return 70 - $penalty;
         }
@@ -152,13 +216,143 @@ final class Search
             }
             if ($hit === count($tokens)) return 60 - $penalty;
         }
-        if (strlen($qc) >= 4) {
+        // fuzzy suggestions for the manual search only: always below every real match tier
+        if (strlen($qc) >= 5 && strlen($bc) >= 5) {
             similar_text($qc, $bc, $pct);
-            if ($pct >= 78) return $pct * 0.6 - $penalty;
-            $lev = levenshtein($qc, $bc);
-            if ($lev <= 1 && strlen($bc) >= 4) return 50 - $penalty;
+            if ($pct >= 85) return min(49.0, $pct * 0.5) - $penalty;
+            if (strlen($bc) >= 6 && levenshtein($qc, $bc) <= 1) return 45 - $penalty;
         }
         return 0;
+    }
+
+    /* ------------------------------------------------------------------ *
+     * Index loading (parallel, conditional, RAM cache)
+     * ------------------------------------------------------------------ */
+
+    private static function indexFile(string $id): string
+    {
+        return Paths::tmp() . "/index-{$id}.json";
+    }
+
+    private static function metaFile(string $id): string
+    {
+        return Paths::tmp() . "/index-{$id}.meta.json";
+    }
+
+    /** Last time the cached index was confirmed up to date (not the file's mtime: a 304 only touches the meta). */
+    private static function checkedAt(string $id): int
+    {
+        $m = Fs::readJson(self::metaFile($id));
+        if (isset($m['t'])) {
+            return (int)$m['t'];
+        }
+        return is_file(self::indexFile($id)) ? (int)filemtime(self::indexFile($id)) : 0;
+    }
+
+    /**
+     * Make sure the indexes of $ids are in the RAM cache and up to date. All stale indexes are
+     * fetched at the same time; a failed primary URL is retried on the jsDelivr mirror.
+     *
+     * @param string[] $ids
+     * @return array<string,array{state:string,error:?string}> state: fresh | revalidated | updated | stale | error
+     */
+    public static function ensure(array $ids, bool $force = false): array
+    {
+        $status = [];
+        $need = [];
+        foreach ($ids as $id) {
+            if (!isset(self::SOURCES[$id])) {
+                continue;
+            }
+            $have = is_file(self::indexFile($id));
+            if ($have && !$force && time() - self::checkedAt($id) < self::TTL) {
+                $status[$id] = ['state' => 'fresh', 'error' => null];
+                continue;
+            }
+            $need[$id] = $have && !$force ? Fs::readJson(self::metaFile($id)) : [];
+        }
+        if (!$need) {
+            return $status;
+        }
+        foreach (['index', 'index_mirror'] as $round => $urlKey) {
+            $reqs = [];
+            foreach ($need as $id => $meta) {
+                $reqs[$id] = ['url' => self::SOURCES[$id][$urlKey]];
+                if ($round === 0 && !empty($meta['etag'])) {
+                    $reqs[$id]['etag'] = (string)$meta['etag'];
+                } elseif ($round === 0 && !empty($meta['modified'])) {
+                    $reqs[$id]['modified'] = (string)$meta['modified'];
+                }
+            }
+            try {
+                $res = Http::getMany($reqs, 8 * 1048576, 15, 3);
+            } catch (IkonyException $e) {
+                foreach (array_keys($need) as $id) {
+                    $status[$id] = ['state' => 'error', 'error' => self::SOURCES[$id]['label'] . ': ' . $e->getMessage()];
+                }
+                $need = [];
+                break;
+            }
+            foreach ($res as $id => $r) {
+                $label = self::SOURCES[$id]['label'];
+                if ($r['errno'] === 0 && $r['code'] === 304 && is_file(self::indexFile($id))) {
+                    self::writeMeta($id, (string)($r['etag'] ?: ($need[$id]['etag'] ?? '')), (string)($r['modified'] ?: ($need[$id]['modified'] ?? '')));
+                    $status[$id] = ['state' => 'revalidated', 'error' => null];
+                    unset($need[$id]);
+                } elseif ($r['errno'] === 0 && $r['code'] === 200 && $r['body'] !== '') {
+                    try {
+                        self::importIndex($id, $r['body']);
+                        self::writeMeta($id, $r['etag'], $r['modified']);
+                        $status[$id] = ['state' => 'updated', 'error' => null];
+                        unset($need[$id]);
+                    } catch (IkonyException $e) {
+                        $status[$id] = ['state' => 'error', 'error' => $label . ': ' . $e->getMessage()];
+                    }
+                } else {
+                    $why = $r['errno'] !== 0 ? Http::describe($r['errno'], $r['error'])
+                        : ($r['code'] === 404 ? 'Nie znaleziono indeksu (HTTP 404).' : 'Serwer zwrócił błąd HTTP ' . $r['code'] . '.');
+                    $status[$id] = ['state' => 'error', 'error' => $label . ': ' . $why];
+                }
+            }
+            if (!$need) {
+                break;
+            }
+        }
+        foreach (array_keys($need) as $id) {
+            if (is_file(self::indexFile($id)) && Fs::readJson(self::indexFile($id))) {
+                $status[$id] = ['state' => 'stale', 'error' => $status[$id]['error'] ?? null]; // offline: use the old copy
+            }
+        }
+        return $status;
+    }
+
+    private static function writeMeta(string $id, string $etag, string $modified): void
+    {
+        try {
+            Fs::writeJson(self::metaFile($id), ['t' => time(), 'etag' => $etag, 'modified' => $modified]);
+        } catch (IkonyException $e) {
+            // /tmp not writable: the index still works for this request
+        }
+    }
+
+    /**
+     * Load the indexes of $sources for matching.
+     *
+     * @param string[] $sources
+     * @return array{0:array<string,string>,1:string[]} [errors by source, stale sources]
+     */
+    private static function load(array $sources): array
+    {
+        $errors = [];
+        $stale = [];
+        foreach (self::ensure($sources) as $id => $st) {
+            if ($st['state'] === 'error') {
+                $errors[$id] = (string)$st['error'];
+            } elseif ($st['state'] === 'stale') {
+                $stale[] = $id;
+            }
+        }
+        return [$errors, $stale];
     }
 
     /**
@@ -166,27 +360,24 @@ final class Search
      */
     public static function index(string $id, bool $force = false): array
     {
-        $src = self::SOURCES[$id];
-        $file = Paths::tmp() . "/index-{$id}.json";
-        $fresh = is_file($file) && (time() - (int)filemtime($file)) < self::TTL;
-        if ($fresh && !$force) {
-            $data = Fs::readJson($file);
-            if ($data) {
-                return [$data, false];
-            }
+        if (!isset(self::SOURCES[$id])) {
+            throw new IkonyException('Nieznane źródło ikon.', 422);
         }
-        try {
-            $res = Http::getFirst([$src['index'], $src['index_mirror']], 8 * 1048576, 15);
-            return [self::importIndex($id, $res['body']), false];
-        } catch (IkonyException $e) {
-            if (is_file($file)) {
-                $data = Fs::readJson($file);
-                if ($data) {
-                    return [$data, true]; // offline: use stale cache
-                }
-            }
-            throw new IkonyException($src['label'] . ': ' . $e->getMessage(), 502, $e->extra);
+        $st = self::ensure([$id], $force)[$id] ?? ['state' => 'error', 'error' => null];
+        if ($st['state'] === 'error') {
+            throw new IkonyException((string)($st['error'] ?? self::SOURCES[$id]['label'] . ': brak indeksu.'), 502, ['network' => true]);
         }
+        return [self::entries($id), $st['state'] === 'stale'];
+    }
+
+    /** @return array<int,array{slug:string,name:string,words:string[]}> */
+    public static function entries(string $id): array
+    {
+        if (!isset(self::$memo[$id])) {
+            $data = Fs::readJson(self::indexFile($id));
+            self::$memo[$id] = array_values($data);
+        }
+        return self::$memo[$id];
     }
 
     /**
@@ -209,7 +400,8 @@ final class Search
         if (!$entries) {
             throw new IkonyException('Pusty indeks ikon (' . $src['label'] . ').', 502);
         }
-        Fs::writeJson(Paths::tmp() . "/index-{$id}.json", $entries);
+        Fs::writeJson(self::indexFile($id), $entries);
+        self::$memo[$id] = $entries;
         return $entries;
     }
 
@@ -241,7 +433,8 @@ final class Search
     public static function clearCache(): int
     {
         $n = 0;
-        foreach (glob(Paths::tmp() . '/index-*.json') ?: [] as $f) {
+        self::$memo = [];
+        foreach (array_merge(glob(Paths::tmp() . '/index-*.json') ?: [], glob(Paths::tmp() . '/index-*.meta.json') ?: []) as $f) {
             if (@unlink($f)) $n++;
         }
         return $n;

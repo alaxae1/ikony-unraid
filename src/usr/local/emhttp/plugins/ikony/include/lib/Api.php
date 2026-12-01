@@ -10,7 +10,8 @@ namespace Ikony;
 final class Api
 {
     private const POST_ACTIONS = ['search', 'apply_url', 'apply_search', 'upload', 'apply_data', 'restore', 'restore_all', 'sync', 'forget',
-                                  'settings', 'settings_reset', 'refresh_index', 'clear_cache', 'import_index', 'diag'];
+                                  'settings', 'settings_reset', 'refresh_index', 'clear_cache', 'import_index', 'diag',
+                                  'autofill', 'repair', 'repair_svg'];
     private const GET_ACTIONS  = ['list', 'icon', 'env'];
 
     public static function handle(): void
@@ -90,10 +91,14 @@ final class Api
             case 'apply_data':
                 $name = self::name();
                 $png = ImageTools::fromDataUrl((string)($_POST['data'] ?? ''), $size);
-                $source = in_array($_POST['source'] ?? '', ['url', 'upload', 'search'], true) ? (string)$_POST['source'] : 'upload';
+                $source = in_array($_POST['source'] ?? '', ['url', 'upload', 'search', 'repair'], true) ? (string)$_POST['source'] : 'upload';
                 $srcUrl = (string)($_POST['source_url'] ?? '');
                 $srcUrl = preg_match('#^https?://#i', $srcUrl) ? $srcUrl : null;
-                return IconStore::apply($name, $png, ['source' => $source, 'source_url' => $srcUrl, 'format' => 'svg']);
+                $meta = ['source' => $source, 'source_url' => $srcUrl, 'format' => 'svg'];
+                if ($source === 'repair') {
+                    $meta += ['via' => 'svg', 'no_template' => true];   // a repair never rewrites the template
+                }
+                return IconStore::apply($name, $png, $meta);
 
             case 'restore':
                 return IconStore::restore(self::name());
@@ -167,14 +172,19 @@ final class Api
                 Http::setDeadline(45);
                 $removed = Search::clearCache();
                 $status = [];
-                foreach (Config::sources() as $id) {
-                    try {
-                        $status[$id] = count(Search::index($id, true)[0]);
-                    } catch (IkonyException $e) {
-                        $status[$id] = $e->getMessage();
-                    }
+                foreach (Search::ensure(Config::sources(), true) as $id => $st) {
+                    $status[$id] = $st['state'] === 'error' ? (string)$st['error'] : count(Search::entries($id));
                 }
                 return ['removed' => $removed, 'indexes' => $status];
+
+            case 'autofill':
+                return ['autofill' => AutoFill::run(true, 40.0)];
+
+            case 'repair':
+                return ['repair' => Repair::run(true)];
+
+            case 'repair_svg':
+                return Repair::svgOf(self::name());
         }
         throw new IkonyException('Nieznana akcja.', 404);
     }
@@ -187,7 +197,9 @@ final class Api
     /** @return array<string,mixed> */
     private static function applyRemote(string $name, string $url, string $source, int $size): array
     {
-        $res = Http::get($url, ImageTools::MAX_BYTES);
+        // An address the administrator typed in himself may point to his own network (an icon on a home server);
+        // search results come from the public CDNs and stay subject to the public-address rule.
+        $res = Http::get($url, ImageTools::MAX_BYTES, 20, $source === 'url');
         $fmt = ImageTools::detect($res['body']);
         if ($fmt === null) {
             $hint = strpos($res['type'], 'text/html') === 0 ? ' Adres prowadzi do strony WWW, a nie do pliku graficznego.' : '';
@@ -251,6 +263,7 @@ final class Api
     private static function listContainers(): array
     {
         $state = IconStore::state();
+        $broken = Repair::scan();
         $rows = [];
         $present = [];
         foreach (Docker::containers() as $c) {
@@ -259,10 +272,11 @@ final class Api
             $present[$name] = true;
             $custom = is_file(IconStore::customPath($name));
             $entry = $state[$name] ?? [];
+            $bad = $broken[$name]['format'] ?? null;
             $rows[] = [
                 'name'     => $name,
                 'image'    => $c['image'],
-                'app'      => Docker::imageBase($c['image']),
+                'app'      => Candidates::primary($c),
                 'state'    => $c['state'],
                 'running'  => $c['running'],
                 'type'     => $cls['type'],
@@ -276,6 +290,9 @@ final class Api
                 'sourceUrl'=> $entry['source_url'] ?? null,
                 'appliedAt'=> $entry['applied_at'] ?? null,
                 'hasOriginal' => is_file(IconStore::originalPath($name)),
+                'via'      => $entry['via'] ?? null,
+                'broken'   => $bad,
+                'missing'  => !$custom && !IconStore::hasCacheFile($name),
             ];
         }
         $orphans = [];
@@ -308,6 +325,7 @@ final class Api
             'settings' => Config::all(),
             'sources'  => $sources,
             'question' => Paths::questionIcon(),
+            'autofillSkipped' => AutoFill::skipped(),
         ];
     }
 

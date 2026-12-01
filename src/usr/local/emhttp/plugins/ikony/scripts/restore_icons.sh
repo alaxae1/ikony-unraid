@@ -2,6 +2,8 @@
 # Ikony - re-inject custom container icons into Unraid's icon caches.
 #
 # Called by: event/docker_started, event/started, cron safety net, plugin install.
+# Besides restoring custom icons it runs "cli.php maintain": fixes icon files that are not PNGs and fills in
+# icons for containers that have none (settings AUTO_REPAIR / AUTO_FILL).
 # Usage: restore_icons.sh [--wait] [--quiet]
 #   --wait   wait up to 120 s for the Docker daemon (used at boot)
 #   --quiet  log only when something was changed or failed
@@ -39,14 +41,11 @@ log() {
   [[ $QUIET -eq 1 ]] || echo "ikony: $*"
 }
 
-# Nothing to do without stored icons.
+# Stored custom icons. There may be none (a fresh install): the maintenance step below still has to run,
+# because that is exactly when containers without an icon are waiting for one.
 shopt -s nullglob
 files=("$ICONS"/*.png)
 shopt -u nullglob
-if [[ ${#files[@]} -eq 0 ]]; then
-  [[ $QUIET -eq 1 ]] || echo "ikony: no custom icons stored"
-  exit 0
-fi
 
 mkdir -p "$(dirname "$LOCK")" 2>/dev/null
 exec 9>"$LOCK"
@@ -96,6 +95,13 @@ done
 
 # Point docker.json entries at the RAM cache (fixes containers that had no icon before).
 sync_out=$("$PHP" "${PLUGIN_DIR}/include/cli.php" sync 2>&1) || failed=$((failed + 1))
+
+# 1.2.0: repair icon files that are not PNGs and fill in icons for containers that have none. Only the start events
+# (--wait) also load the icon indexes into RAM. A failure here never fails the restore.
+maint_args=(maintain)
+[[ $WAIT -eq 1 ]] && maint_args+=(--prewarm)
+maint_out=$("$PHP" "${PLUGIN_DIR}/include/cli.php" "${maint_args[@]}" 2>&1) || log "maintenance failed: ${maint_out:0:200}"
+if [[ "$maint_out" == *'"applied":[{'* || "$maint_out" == *'"fixed":["'* ]]; then log "maintenance: ${maint_out:0:400}"; fi
 
 if [[ $changed -gt 0 || $failed -gt 0 ]]; then
   log "restored ${changed} icon file(s), ${failed} error(s) ${sync_out}"

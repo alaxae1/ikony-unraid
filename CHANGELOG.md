@@ -2,6 +2,21 @@
 
 Format oparty na [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/), wersjonowanie [SemVer](https://semver.org/lang/pl/).
 
+## [1.2.0] - 2026-12-01
+
+### Dodano
+- Automatyczne ikony: kontener bez żadnej ikony dostaje ją sam (etykieta `net.unraid.docker.icon`, potem znacznik `<Icon>` z szablonu, potem katalogi ikon, tylko przy dokładnym dopasowaniu nazwy). Nie zmienia szablonów XML ani kontenerów, które mają ikonę. Wyłączane w Ustawieniach („Automatyczne ikony”).
+- Naprawa uszkodzonych plików ikon w cache Unraid (SVG, JPEG lub strona HTML zapisane jako PNG), rozpoznawanych po zawartości. Przycisk „Napraw” w zakładce Kontenery.
+- `cli.php`: polecenia `prewarm`, `repair`, `autofill`, `maintain` (uruchamiane przez `restore_icons.sh`).
+
+### Naprawiono
+- Złe ikony przy własnych obrazach (np. `unraid-caddy-porkbun` dostawał logo Unraid). Ścisłe dopasowanie nazw: obraz, usługa Compose, nazwa kontenera.
+
+### Zmieniono
+- Indeksy katalogów pobierane równolegle, po dobie sprawdzane warunkowo (ETag, 304) i ładowane do RAM przy starcie systemu.
+- Bezpieczeństwo: adresy z etykiet i szablonów tylko publiczne, każde przekierowanie sprawdzane, adresy zarezerwowane (loopback, metadane chmury) zawsze blokowane, połączenie przypięte do sprawdzonego IP.
+- Źródło walkxcode (dziś identyczne z homarr) nie jest już domyślne. Konfiguracja na pendrive nie wymaga migracji.
+
 ## [1.1.1] - 2026-12-01
 
 ### Naprawiono
