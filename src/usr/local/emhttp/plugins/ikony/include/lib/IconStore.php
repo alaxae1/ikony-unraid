@@ -69,7 +69,8 @@ final class IconStore
 
         // Native containers: also store the icon reference in the user template so
         // that re-creating / updating the container keeps the custom icon.
-        if ($cls['template'] !== null && Config::get('UPDATE_TEMPLATES') === 'yes') {
+        $touchTemplate = empty($meta['no_template']);   // automatic fills and repairs leave the XML template alone
+        if ($touchTemplate && $cls['template'] !== null && Config::get('UPDATE_TEMPLATES') === 'yes') {
             try {
                 if (!array_key_exists('template_icon_original', $entry) || ($entry['template'] ?? null) !== basename($cls['template'])) {
                     $entry['template_icon_original'] = Templates::getIcon($cls['template']);
@@ -88,6 +89,11 @@ final class IconStore
         $entry['source_url'] = $meta['source_url'] ?? null;
         $entry['applied_at'] = date('c');
         $entry['md5'] = md5($png);
+        if (!empty($meta['via'])) {
+            $entry['via'] = (string)$meta['via'];
+        } else {
+            unset($entry['via']);
+        }
         $state[$name] = $entry;
         self::saveState($state);
         log_msg("{$name}: custom icon applied ({$meta['source']})");
@@ -104,6 +110,9 @@ final class IconStore
         $warnings = [];
 
         @unlink(self::customPath($name));
+        if ($entry !== null && ($entry['source'] ?? '') === 'auto') {
+            AutoFill::skip($name);   // do not fill it in again behind the user's back
+        }
 
         // Put the template <Icon> back exactly as it was.
         if ($entry !== null && array_key_exists('template_icon_original', $entry) && !empty($entry['template'])) {
@@ -209,6 +218,17 @@ final class IconStore
         return null;
     }
 
+    /** True when Unraid's RAM or disk cache holds an icon file for the container (whatever is in it). */
+    public static function hasCacheFile(string $name): bool
+    {
+        foreach ([self::ramPath($name), self::diskPath($name)] as $f) {
+            if (is_file($f) && (int)@filesize($f) > 0) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public static function apiIconUrl(string $name, string $kind, int $v): string
     {
         return '/plugins/' . PLUGIN . '/include/api.php?action=icon&kind=' . $kind . '&name=' . rawurlencode($name) . '&v=' . $v;
@@ -256,7 +276,7 @@ final class IconStore
     private static function backupOriginal(string $name): bool
     {
         foreach ([self::ramPath($name), self::diskPath($name), self::legacyPath($name)] as $src) {
-            if (is_file($src) && ImageTools::detect((string)file_get_contents($src, false, null, 0, 16)) !== null) {
+            if (is_file($src) && ImageTools::detect((string)file_get_contents($src, false, null, 0, 16)) === 'png') {
                 Fs::ensureDir(Paths::originalsDir());
                 return @copy($src, self::originalPath($name));
             }

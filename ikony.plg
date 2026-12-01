@@ -2,8 +2,8 @@
 <!DOCTYPE PLUGIN [
 <!ENTITY name        "ikony">
 <!ENTITY author      "alaxae1">
-<!ENTITY version     "1.1.1">
-<!ENTITY md5         "b9e67f580e4c03abf6fe34c7ca643353">
+<!ENTITY version     "1.2.1">
+<!ENTITY md5         "1bd85e3ce1885d2b0bb5abd7b233f10d">
 <!ENTITY launch      "Settings/Ikony">
 <!ENTITY github      "alaxae1/ikony-unraid">
 <!ENTITY branch      "main">
@@ -25,6 +25,16 @@
         min="6.12.0">
 
 <CHANGES>
+###1.2.1
+- Naprawa: brak DNS lub internetu na serwerze nie jest już zgłaszany jako „zablokowany adres”; działa pobieranie przez przeglądarkę i Diagnostyka.
+
+###1.2.0
+- Nowość: automatyczne ikony. Kontener bez żadnej ikony dostaje ją sam: etykieta net.unraid.docker.icon, potem znacznik Icon z szablonu, potem katalogi ikon (tylko przy dokładnym dopasowaniu nazwy). Nie rusza szablonów XML ani kontenerów, które mają ikonę. Wyłączysz to w Ustawienia, Automatyczne ikony.
+- Nowość: naprawa uszkodzonych plików ikon w cache Unraid (SVG, JPEG, strona HTML zapisane jako PNG), rozpoznawana po zawartości pliku. Przycisk Napraw w zakładce Kontenery.
+- Naprawa: złe ikony przy własnych obrazach (unraid-caddy-porkbun dostawał logo Unraid, mostek ikonę mos, filex ikonę filen). Ścisłe dopasowanie nazw: obraz, usługa Compose, nazwa kontenera.
+- Szybciej: indeksy katalogów pobierane równolegle, po dobie sprawdzane warunkowo (ETag, odpowiedź 304), ładowane do RAM przy starcie systemu. Pierwsze wyszukiwanie po restarcie: 186 ms zamiast 485 ms, codzienna rewalidacja 131 ms zamiast 482 ms.
+- Bezpieczeństwo: adresy z etykiet i szablonów tylko publiczne, każdy krok przekierowania sprawdzany, adresy zarezerwowane (loopback, metadane chmury) zawsze blokowane, połączenie przypięte do sprawdzonego IP. Adres wpisany ręcznie może nadal wskazywać sieć lokalną.
+- Zmiana domyślna: źródło walkxcode (dziś identyczne z homarr) nie jest już domyślne. Konfiguracja i dane na pendrive nie wymagają migracji.
 ###1.1.1
 - Naprawa: wyszukiwanie ikon nie zawiesza się, gdy serwer nie ma internetu (limity czasu, pamięć nieudanych połączeń, automatyczne przejęcie pobierania przez przeglądarkę).
 - Naprawa: przyciski w oknie zmiany ikony nie są przemalowywane przez style Unraid 7.

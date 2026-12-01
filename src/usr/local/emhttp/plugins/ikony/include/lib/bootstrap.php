@@ -12,7 +12,7 @@ declare(strict_types=1);
 
 namespace Ikony;
 
-const VERSION = '1.1.1';
+const VERSION = '1.2.1';
 const PLUGIN  = 'ikony';
 
 /** Error with a user-facing (Polish) message and an HTTP status code. */
@@ -71,12 +71,18 @@ final class Config
         'ICON_SIZE'          => '256',
         'UPDATE_TEMPLATES'   => 'yes',
         'TEMPLATE_ICON_MODE' => 'auto',      // auto | local | remote
-        'SOURCES'            => 'homarr,selfhst,walkxcode',
+        'SOURCES'            => 'homarr,selfhst',   // walkxcode is an archived mirror of homarr (identical index)
         'CDN'                => 'github',    // github | jsdelivr
         'MAX_RESULTS'        => '60',
         'AUTO_SYNC'          => 'yes',
         'SYNC_INTERVAL'      => '30',        // minutes, used for the cron safety net
+        'AUTO_FILL'          => 'yes',       // give containers without any icon an exact match from the catalogues
+        'AUTO_REPAIR'        => 'yes',       // fix icon files in Unraid's cache that are not real PNGs (SVG/JPEG/... saved as .png)
+        'ALLOW_LAN_URLS'     => 'no',        // allow icon URLs that point to the local network (RFC 1918)
     ];
+
+    /** SOURCES value written by 1.0.0 - 1.1.1; walkxcode now serves exactly the same index as homarr. */
+    private const LEGACY_SOURCES = 'homarr,selfhst,walkxcode';
 
     private const ALLOWED = [
         'ICON_SIZE'          => ['128', '256', '512'],
@@ -85,6 +91,9 @@ final class Config
         'CDN'                => ['github', 'jsdelivr'],
         'AUTO_SYNC'          => ['yes', 'no'],
         'SYNC_INTERVAL'      => ['10', '15', '30', '60'],
+        'AUTO_FILL'          => ['yes', 'no'],
+        'AUTO_REPAIR'        => ['yes', 'no'],
+        'ALLOW_LAN_URLS'     => ['yes', 'no'],
     ];
 
     /** @var array<string,string>|null */
@@ -105,6 +114,10 @@ final class Config
                     if (array_key_exists($k, self::DEFAULTS)) {
                         $cfg[$k] = trim((string)$v, "\"' ");
                     }
+                }
+                // Migration 1.2.0: the old default source list carried a duplicate of homarr.
+                if (($cfg['SOURCES'] ?? '') === self::LEGACY_SOURCES) {
+                    $cfg['SOURCES'] = self::DEFAULTS['SOURCES'];
                 }
             }
         }
