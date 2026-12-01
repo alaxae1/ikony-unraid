@@ -2,8 +2,8 @@
 <!DOCTYPE PLUGIN [
 <!ENTITY name        "ikony">
 <!ENTITY author      "alaxae1">
-<!ENTITY version     "1.2.1">
-<!ENTITY md5         "1bd85e3ce1885d2b0bb5abd7b233f10d">
+<!ENTITY version     "1.2.2">
+<!ENTITY md5         "ed8376e4ec9c00beffef2d2db53ad9f2">
 <!ENTITY launch      "Settings/Ikony">
 <!ENTITY github      "alaxae1/ikony-unraid">
 <!ENTITY branch      "main">
@@ -25,6 +25,10 @@
         min="6.12.0">
 
 <CHANGES>
+###1.2.2
+- Naprawa: wyszukiwanie, wgrywanie ikon (PNG, JPG, SVG), zapis ustawień i inne akcje zawieszały się na „Zapisywanie ikony…”. Na Unraid 7.4 żądanie wysłane jako formularz multipart utyka w sprawdzaniu logowania nginx (504). Wtyczka wysyła teraz dane jako JSON z tokenem w nagłówku.
+- Wgrywane pliki są wysyłane jako data URL; serwer rozpoznaje format po zawartości (także plik bez typu MIME).
+
 ###1.2.1
 - Naprawa: brak DNS lub internetu na serwerze nie jest już zgłaszany jako „zablokowany adres”; działa pobieranie przez przeglądarkę i Diagnostyka.
 
