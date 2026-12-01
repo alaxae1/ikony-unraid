@@ -66,14 +66,15 @@
     var init = { credentials: 'same-origin', headers: { 'Accept': 'application/json' } };
     var url = API + '?action=' + encodeURIComponent(action);
     if (data) {
-      var fd = data instanceof FormData ? data : new FormData();
-      if (!(data instanceof FormData)) {
-        Object.keys(data).forEach(function (k) { fd.append(k, data[k]); });
-      }
-      fd.append('csrf_token', csrf());
-      fd.append('action', action);
+      // JSON, never multipart/form-data: on Unraid 7.4.x a multipart POST hangs in nginx's
+      // auth_request (php-fpm waits for a body that is never forwarded) and ends in a 504.
+      var body = {};
+      Object.keys(data).forEach(function (k) { body[k] = data[k]; });
+      body.action = action;
       init.method = 'POST';
-      init.body = fd;
+      init.headers['Content-Type'] = 'application/json';
+      init.headers['X-CSRF-Token'] = csrf();
+      init.body = JSON.stringify(body);
     }
     // Client-side timeout: never leave the user looking at a spinner forever.
     var timer = null, timedOut = false;
@@ -651,10 +652,7 @@
     return Promise.all(ids.map(function (id) {
       if (!ix[id]) return null;
       return fetchText(ix[id].url).catch(function () { return fetchText(ix[id].mirror); }).then(function (txt) {
-        var fd = new FormData();
-        fd.append('source', id);
-        fd.append('index', new Blob([txt], { type: 'application/json' }), id + '.json');
-        return api('import_index', fd).then(function () { return id; });
+        return api('import_index', { source: id, index: txt }, { timeout: 60000 }).then(function () { return id; });
       }).catch(function () { return null; });
     })).then(function (r) { return r.filter(Boolean); });
   }
@@ -714,10 +712,14 @@
       reader.readAsText(picked);
       return;
     }
-    var fd = new FormData();
-    fd.append('name', current.name);
-    fd.append('icon', picked, picked.name || 'clipboard.png');
-    applyAction('upload', fd, btn);
+    // Raster files go as a data: URL in JSON to apply_data (the server checks and converts them to PNG).
+    var file = picked, rd = new FileReader();
+    status('Wczytywanie pliku…', 'busy');
+    rd.onload = function () {
+      applyAction('apply_data', { name: current.name, data: String(rd.result), source: 'upload', source_url: '' }, btn);
+    };
+    rd.onerror = function () { status('Nie można odczytać pliku.', 'err'); };
+    rd.readAsDataURL(file);
   }
 
   /** Rasterise SVG in the browser (used when the server has no SVG library). */

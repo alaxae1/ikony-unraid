@@ -2,6 +2,19 @@
 
 Format oparty na [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/), wersjonowanie [SemVer](https://semver.org/lang/pl/).
 
+## [1.2.3] - 2026-12-01
+
+### Naprawiono
+- Nowa instalacja zapisywała w `ikony.cfg` stare domyślne źródła (z walkxcode, które dziś jest kopią homarr). Teraz zapisuje `homarr,selfhst` oraz ustawienia z 1.2.0 (`AUTO_FILL`, `AUTO_REPAIR`, `ALLOW_LAN_URLS`). Istniejące konfiguracje nie są zmieniane.
+- Komunikat po instalacji i opis wtyczki wskazywały starą zakładkę „Docker → Ikony” zamiast Settings → User Utilities → Ikony.
+- Kod w `src/` odpowiada teraz paczce (w repozytorium był jeszcze kod 1.2.1 przy paczce 1.2.2).
+
+## [1.2.2] - 2026-12-01
+
+### Naprawiono
+- Wyszukiwanie, wgrywanie ikon, zapis ustawień i inne akcje zawieszały się („Zapisywanie ikony…”) na Unraid 7.4: żądanie wysłane jako formularz multipart utykało w sprawdzaniu logowania nginx (504). Wtyczka wysyła dane jako JSON z tokenem CSRF w nagłówku `X-CSRF-Token`.
+- Wgrywane pliki są wysyłane jako data URL; serwer rozpoznaje format po zawartości (także plik bez typu MIME).
+
 ## [1.2.1] - 2026-12-01
 
 ### Naprawiono

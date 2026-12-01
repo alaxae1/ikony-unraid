@@ -38,6 +38,10 @@ check "custom icon served" "$(curl -s -o /dev/null -w '%{http_code} %{content_ty
 check "icon 404" "$(curl -s -o /dev/null -w '%{http_code}' "$B?action=icon&kind=custom&name=plex")" '404'
 check "apply_search refuses foreign host" "$(post apply_search -F name=plex -F url=https://evil.example/x.png)" 'nie pochodzi'
 check "apply_url refuses file://" "$(post apply_url -F name=plex -F url=file:///etc/passwd)" 'http://'
+check "json post with X-CSRF-Token" "$(curl -s -X POST "$B?action=sync" -H 'Content-Type: application/json' -H 'X-CSRF-Token: testtoken' -d '{}')" '"ok":true'
+check "json post wrong token" "$(curl -s -X POST "$B?action=sync" -H 'Content-Type: application/json' -H 'X-CSRF-Token: bad' -d '{}')" 'CSRF'
+check "json invalid body" "$(curl -s -X POST "$B?action=sync" -H 'Content-Type: application/json' -H 'X-CSRF-Token: testtoken' -d 'nope')" 'JSON'
+check "json apply_data" "$(curl -s -X POST "$B?action=apply_data" -H 'Content-Type: application/json' -H 'X-CSRF-Token: testtoken' --data-binary "{\"name\":\"portainer_agent\",\"data\":\"$DATA\",\"source\":\"upload\"}")" '"ok":true'
 check "settings" "$(post settings -F ICON_SIZE=128 -F SOURCES=homarr,selfhst)" '"ICON_SIZE":"128"'
 post settings -F ICON_SIZE=256 -F SOURCES=homarr,selfhst,walkxcode >/dev/null
 

@@ -20,6 +20,7 @@ final class Api
         $action = (string)($_GET['action'] ?? $_POST['action'] ?? '');
         try {
             if ($method === 'POST') {
+                self::readJsonBody();
                 if (!in_array($action, self::POST_ACTIONS, true)) {
                     throw new IkonyException('Nieznana akcja.', 404);
                 }
@@ -352,6 +353,41 @@ final class Api
      * token is still present (e.g. prepend disabled), and refuse when neither
      * check could have happened.
      */
+    /**
+     * The UI posts JSON (token in the X-CSRF-Token header), never multipart/form-data:
+     * on Unraid 7.4.x a multipart POST hangs in nginx's auth_request subrequest (php-fpm waits for
+     * a request body nginx never forwards to /auth-request.php), so every action timed out with 504.
+     * JSON is merged into $_POST, so the action handlers stay unchanged; form posts keep working.
+     */
+    private static function readJsonBody(): void
+    {
+        $ct = strtolower((string)($_SERVER['CONTENT_TYPE'] ?? ($_SERVER['HTTP_CONTENT_TYPE'] ?? '')));
+        if (strpos($ct, 'application/json') !== 0) {
+            return;
+        }
+        $max = 20 * 1048576;
+        $raw = (string)file_get_contents('php://input', false, null, 0, $max + 1);
+        if (strlen($raw) > $max) {
+            throw new IkonyException('Przesłane dane są za duże.', 413);
+        }
+        $in = json_decode($raw, true);
+        if (!is_array($in)) {
+            throw new IkonyException('Nieprawidłowe dane (oczekiwano JSON).', 400);
+        }
+        foreach ($in as $k => $v) {
+            if (!is_string($k)) {
+                continue;
+            }
+            if (is_bool($v)) {
+                $_POST[$k] = $v ? '1' : '0';
+            } elseif (is_scalar($v)) {
+                $_POST[$k] = (string)$v;
+            } elseif (is_array($v)) {
+                $_POST[$k] = array_values(array_map(static fn($x) => is_scalar($x) ? (string)$x : '', $v));
+            }
+        }
+    }
+
     private static function checkCsrf(): void
     {
         $token = $_POST['csrf_token'] ?? ($_SERVER['HTTP_X_CSRF_TOKEN'] ?? null);
