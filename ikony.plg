@@ -2,8 +2,8 @@
 <!DOCTYPE PLUGIN [
 <!ENTITY name        "ikony">
 <!ENTITY author      "alaxae1">
-<!ENTITY version     "1.2.1">
-<!ENTITY md5         "1bd85e3ce1885d2b0bb5abd7b233f10d">
+<!ENTITY version     "1.2.2">
+<!ENTITY md5         "59a0a13b92a16c1ba8626481c2debeaf">
 <!ENTITY launch      "Settings/Ikony">
 <!ENTITY github      "alaxae1/ikony-unraid">
 <!ENTITY branch      "main">
@@ -25,6 +25,10 @@
         min="6.12.0">
 
 <CHANGES>
+###1.2.2
+- Nowa instalacja zapisuje domyślne źródła bez walkxcode (homarr, selfh.st) oraz ustawienia automatycznych ikon i naprawy cache.
+- Komunikat po instalacji wskazuje właściwe miejsce: Settings → User Utilities → Ikony.
+
 ###1.2.1
 - Naprawa: brak DNS lub internetu na serwerze nie jest już zgłaszany jako „zablokowany adres”; działa pobieranie przez przeglądarkę i Diagnostyka.
 
@@ -81,11 +85,14 @@ if [ ! -f &pluginLOC;/&name;.cfg ]; then
 ICON_SIZE="256"
 UPDATE_TEMPLATES="yes"
 TEMPLATE_ICON_MODE="auto"
-SOURCES="homarr,selfhst,walkxcode"
+SOURCES="homarr,selfhst"
 CDN="github"
 MAX_RESULTS="60"
 AUTO_SYNC="yes"
 SYNC_INTERVAL="30"
+AUTO_FILL="yes"
+AUTO_REPAIR="yes"
+ALLOW_LAN_URLS="no"
 CFG
 fi
 chmod 755 &emhttpLOC;/scripts/*.sh &emhttpLOC;/event/* 2&gt;/dev/null || true
@@ -98,7 +105,7 @@ if [ -S /var/run/docker.sock ]; then
 fi
 echo ""
 echo "----------------------------------------------------"
-echo " &name; &version; zainstalowano: Docker -> Ikony"
+echo " &name; &version; zainstalowano: Settings -> User Utilities -> Ikony"
 echo "----------------------------------------------------"
 echo ""
 </INLINE>

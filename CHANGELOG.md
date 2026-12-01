@@ -2,6 +2,12 @@
 
 Format oparty na [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/), wersjonowanie [SemVer](https://semver.org/lang/pl/).
 
+## [1.2.2] - 2026-12-01
+
+### Naprawiono
+- Nowa instalacja zapisywała w `ikony.cfg` stare domyślne źródła (z walkxcode, które dziś jest kopią homarr). Teraz zapisuje `homarr,selfhst` oraz nowe ustawienia z 1.2.0 (`AUTO_FILL`, `AUTO_REPAIR`, `ALLOW_LAN_URLS`). Istniejące konfiguracje nie są zmieniane.
+- Komunikat po instalacji i opis wtyczki wskazywały starą zakładkę „Docker → Ikony” zamiast Settings → User Utilities → Ikony.
+
 ## [1.2.1] - 2026-12-01
 
 ### Naprawiono
