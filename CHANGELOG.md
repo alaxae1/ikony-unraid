@@ -2,6 +2,21 @@
 
 Format oparty na [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/), wersjonowanie [SemVer](https://semver.org/lang/pl/).
 
+## [1.1.1] - 2026-12-01
+
+### Naprawiono
+- Wyszukiwanie ikon nie wisi już bez końca na szkieletach kafelków, gdy serwer Unraid nie ma działającego połączenia z internetem (zapora, martwe IPv6, niedziałające proxy):
+  - serwer ma łączny limit czasu (wyszukiwanie 20 s, pobranie ikony 25 s) i krótszy limit połączenia (6 s); ponowienie z IPv4 tylko przy szybkich błędach, nie po pełnym przekroczeniu czasu,
+  - host, który przed chwilą zawiódł, jest przez 90 s pomijany od razu, zamiast za każdym razem czekać na timeout,
+  - przeglądarka czeka najwyżej 30 s, a potem sama pobiera indeksy ikon i przekazuje je serwerowi; również przy błędzie serwera (np. HTTP 504),
+  - podczas pierwszego wyszukiwania widać komunikat, że pobierane są indeksy; przy błędzie jest jasna informacja i podpowiedź.
+- Przyciski w oknie zmiany ikony (zakładki, „X”) i na stronie wtyczki nie są już przemalowywane przez style Unraid 7 (czarne tło, ramki, kolor po najechaniu, wygląd wyłączonych przycisków).
+- Wyszukiwanie nie jest już uruchamiane dwa razy przy otwarciu okna.
+- Uszkodzone miniatury w wynikach wyszukiwania są poprawnie ukrywane.
+
+### Dodano
+- Test `tests/blackhole_test.sh` symulujący serwer bez internetu (połączenie przyjmowane, brak odpowiedzi).
+
 ## [1.1.0] - 2026-12-01
 
 ### Zmieniono

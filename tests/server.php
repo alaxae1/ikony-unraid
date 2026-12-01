@@ -54,6 +54,9 @@ $body = substr($page, strpos($page, "\n---\n") + 5);
   /* Unraid-like global button/input styles the plugin must override */
   button, input[type=button] { text-transform: uppercase; min-width: 86px; margin: 10px 12px 10px 0; padding: 8px 10px;
     background: linear-gradient(90deg, #e22828 0, #ff8c2f); color: #fff; border: 0; letter-spacing: 1.8px; }
+  /* Unraid 7 (sidebar themes) forces these with !important */
+  button:hover { border: 1px solid #ff8c2f; background: none; background-color: #3a3a3a !important; }
+  button[disabled] { background: none !important; background-size: 0 !important; background-color: #262626 !important; color: #777 !important; }
   input[type=text], input[type=search], input[type=url] { border: 0; border-bottom: 1px solid #888; padding: 4px 0; }
   #displaybox { max-width: 1400px; margin: 0 auto; padding: 10px 20px; }
 </style>

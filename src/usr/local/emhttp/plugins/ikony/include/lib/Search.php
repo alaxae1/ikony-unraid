@@ -176,7 +176,7 @@ final class Search
             }
         }
         try {
-            $res = Http::getFirst([$src['index'], $src['index_mirror']], 8 * 1048576, 25);
+            $res = Http::getFirst([$src['index'], $src['index_mirror']], 8 * 1048576, 15);
             return [self::importIndex($id, $res['body']), false];
         } catch (IkonyException $e) {
             if (is_file($file)) {

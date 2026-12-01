@@ -75,7 +75,20 @@
       init.method = 'POST';
       init.body = fd;
     }
-    if (opts.signal) init.signal = opts.signal;
+    // Client-side timeout: never leave the user looking at a spinner forever.
+    var timer = null, timedOut = false;
+    if (opts.timeout && window.AbortController) {
+      var ctl = new AbortController();
+      if (opts.signal) {
+        if (opts.signal.aborted) ctl.abort();
+        else opts.signal.addEventListener('abort', function () { ctl.abort(); });
+      }
+      timer = setTimeout(function () { timedOut = true; ctl.abort(); }, opts.timeout);
+      init.signal = ctl.signal;
+    } else if (opts.signal) {
+      init.signal = opts.signal;
+    }
+    function done() { if (timer) clearTimeout(timer); }
     return fetch(url, init).then(function (r) {
       return r.text().then(function (t) {
         var j;
@@ -86,12 +99,20 @@
         if (!j.ok) { var err = mkErr(j.error || ('Błąd HTTP ' + r.status)); err.data = j; throw err; }
         return j;
       });
-    }, function (e) {
-      if (e && e.name === 'AbortError') throw e;
+    }).then(function (j) { done(); return j; }, function (e) {
+      done();
+      if (e && e.name === 'AbortError') {
+        if (!timedOut) throw e;
+        var te = mkErr('Serwer Unraid nie odpowiedział w ciągu ' + Math.round(opts.timeout / 1000) + ' s.');
+        te.timeout = true;
+        te.data = { network: true };
+        throw te;
+      }
+      if (e && e.ik) throw e;
       throw mkErr('Brak połączenia z serwerem Unraid.');
     });
   }
-  function mkErr(m) { var e = new Error(m); e.data = {}; return e; }
+  function mkErr(m) { var e = new Error(m); e.data = {}; e.ik = true; return e; }
 
   /* ------------------------------------------------------------ toast -- */
   var toastBox = document.createElement('div');
@@ -337,6 +358,7 @@
     closeModal();
     lastFocus = document.activeElement;
     modal = document.createElement('div');
+    modal.id = 'ikony-overlay';
     modal.className = 'ik-overlay ' + root.className.replace(/\bik-[^\s]*/g, '');
     modal.innerHTML = '<div class="ik-modal ik-glass ' + (cls || '') + '" role="dialog" aria-modal="true">' + html + '</div>';
     document.body.appendChild(modal);
@@ -411,7 +433,7 @@
       if (!tile || tile.classList.contains('ik-busy')) return;
       applyAction('apply_search', { name: c.name, url: tile.getAttribute('data-url') }, tile);
     });
-    if (tab === 'search') runSearch();
+    // (the first search is started by showTab() above)
 
     // url
     var urlIn = $('#ik-url', m), pvTimer;
@@ -472,7 +494,11 @@
     s.innerHTML = msg ? ((kind === 'err' ? ic('alert') : (kind === 'busy' ? '<span class="ik-spin"></span>' : '')) + '<span>' + esc(msg) + '</span>') : '';
   }
 
-  var searchCtl = null;
+  var searchCtl = null, slowTimer = null;
+  function enabledSources() {
+    var v = (S.env && S.env.settings && S.env.settings.SOURCES) || '';
+    return v ? v.split(',') : [];
+  }
   function runSearch(retried) {
     if (!modal) return;
     var q = $('#ik-sq', modal).value.trim();
@@ -482,24 +508,48 @@
     searchCtl = window.AbortController ? new AbortController() : null;
     modal._abort = searchCtl;
     box.innerHTML = skeleton(12);
-    api('search', { q: q }, { signal: searchCtl && searchCtl.signal }).then(function (j) {
-      if (!modal) return;
+    clearTimeout(slowTimer);
+    status('');
+    slowTimer = setTimeout(function () {
+      if (modal) status('Pobieram indeksy ikon (tylko przy pierwszym wyszukiwaniu)…', 'busy');
+    }, 2500);
+    var mine = searchCtl;
+    api('search', { q: q }, { signal: searchCtl && searchCtl.signal, timeout: 30000 }).then(function (j) {
+      clearTimeout(slowTimer);
+      if (!modal || mine !== searchCtl) return;
       var failed = Object.keys(j.errors || {});
       if (failed.length && !retried) {
         // The server could not download an index (no internet / DNS / proxy on Unraid).
         // Try from the browser instead and hand the index to the server.
-        status('Serwer nie może pobrać indeksu ikon – pobieram go przez przeglądarkę…', 'busy');
-        return importIndexesFromBrowser(failed).then(function (okIds) {
-          if (!modal) return;
-          if (okIds.length) { runSearch(true); return; }
+        return browserIndexes(failed, q, function () {
           showResults(j, failed.map(function (k) { return j.errors[k]; }), box);
         });
       }
       showResults(j, failed.map(function (k) { return j.errors[k]; }), box);
     }).catch(function (e) {
+      clearTimeout(slowTimer);
       if (e && e.name === 'AbortError') return;
-      box.innerHTML = '<div class="ik-empty ik-error">' + ic('alert') + ' ' + esc(e.message) + '</div>';
+      if (!modal || mine !== searchCtl) return;
+      if (!retried) {
+        // Server timed out or crashed (e.g. no route to the internet): let the browser fetch indexes.
+        return browserIndexes(enabledSources(), q, function () { searchError(box, e.message); });
+      }
+      searchError(box, e.message);
     });
+  }
+  function browserIndexes(ids, q, onFail) {
+    status('Serwer nie może pobrać indeksu ikon – pobieram go przez przeglądarkę…', 'busy');
+    var mine = searchCtl;
+    return importIndexesFromBrowser(ids).then(function (okIds) {
+      if (!modal || mine !== searchCtl || $('#ik-sq', modal).value.trim() !== q) return;
+      if (okIds.length) { runSearch(true); return; }
+      onFail();
+    });
+  }
+  function searchError(box, msg) {
+    box.innerHTML = '<div class="ik-empty ik-error">' + ic('alert') + '<span>' + esc(msg) +
+      ' Przeglądarka też nie mogła pobrać indeksu ikon. Sprawdź zakładkę <b>Diagnostyka</b> albo użyj zakładek „Adres URL” / „Z dysku”.</span></div>';
+    status('');
   }
 
   function showResults(j, warn, box) {
@@ -520,11 +570,21 @@
     }
   }
 
-  function fetchText(url) {
-    return fetch(url, { mode: 'cors', credentials: 'omit', referrerPolicy: 'no-referrer' }).then(function (r) {
+  /** Fetch from the browser with a timeout (an unreachable CDN must not hang the UI). */
+  function fetchTimed(url, ms) {
+    var init = { mode: 'cors', credentials: 'omit', referrerPolicy: 'no-referrer' }, t = null;
+    if (window.AbortController) {
+      var c = new AbortController();
+      init.signal = c.signal;
+      t = setTimeout(function () { c.abort(); }, ms || 20000);
+    }
+    return fetch(url, init).then(function (r) {
       if (!r.ok) throw mkErr('HTTP ' + r.status);
-      return r.text();
-    });
+      return r;
+    }).then(function (r) { clearTimeout(t); return r; }, function (e) { clearTimeout(t); throw e; });
+  }
+  function fetchText(url) {
+    return fetchTimed(url, 20000).then(function (r) { return r.text(); });
   }
   function importIndexesFromBrowser(ids) {
     var ix = (S.env && S.env.indexes) || {};
@@ -630,8 +690,7 @@
   /** Server has no internet access: download in the browser, convert on a canvas, upload as PNG. */
   function browserApply(url, source, btn, serverError) {
     status('Serwer nie może pobrać pliku – pobieram go przez przeglądarkę…', 'busy');
-    fetch(url, { mode: 'cors', credentials: 'omit', referrerPolicy: 'no-referrer' }).then(function (r) {
-      if (!r.ok) throw mkErr('HTTP ' + r.status);
+    fetchTimed(url, 20000).then(function (r) {
       return r.blob();
     }).then(function (blob) {
       if (/svg/.test(blob.type) || /\.svg(\?|$)/i.test(url)) {
@@ -663,7 +722,8 @@
     var name = current.name;
     busy(btn, true);
     status('Zapisywanie ikony…', 'busy');
-    api(action, data).then(function (j) {
+    var remote = action === 'apply_search' || action === 'apply_url';
+    api(action, data, { timeout: remote ? 35000 : 60000 }).then(function (j) {
       (j.warnings || []).forEach(function (w) { toast(w, 'warn'); });
       toast('Zmieniono ikonę: ' + name);
       closeModal();
@@ -674,7 +734,7 @@
         rasterAndApply(b64ToText(e.data.svg), e.data.source || 'url', e.data.source_url || '', btn);
         return;
       }
-      if (e.data && e.data.network && data && data.url && (action === 'apply_search' || action === 'apply_url')) {
+      if (e.data && e.data.network && data && data.url && remote) {
         browserApply(data.url, action === 'apply_search' ? 'search' : 'url', btn, e.message);
         return;
       }
@@ -846,7 +906,12 @@
       var btn = this, out = $('#ik-idxstate');
       busy(btn, true);
       out.textContent = 'Pobieranie…';
-      api('refresh_index', {}).then(function (j) {
+      api('refresh_index', {}, { timeout: 60000 }).catch(function (e) {
+        if (!e.timeout) throw e;
+        var ix = {};
+        enabledSources().forEach(function (k) { ix[k] = e.message; });
+        return { indexes: ix };
+      }).then(function (j) {
         var failed = Object.keys(j.indexes).filter(function (k) { return typeof j.indexes[k] !== 'number'; });
         var p = failed.length ? importIndexesFromBrowser(failed) : Promise.resolve([]);
         return p.then(function (viaBrowser) {
@@ -894,7 +959,7 @@
     if (diagData && !force) { drawDiag(); return; }
     box.innerHTML = '<div class="ik-empty"><span class="ik-spin"></span> Trwa test: Docker, zapis plików, DNS, połączenia HTTPS…</div>';
     var browser = browserNetTest();
-    api('diag', {}).then(function (j) {
+    api('diag', {}, { timeout: 75000 }).then(function (j) {
       return browser.then(function (b) {
         diagData = j.checks.concat(b);
         drawDiag();
