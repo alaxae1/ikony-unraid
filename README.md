@@ -10,7 +10,7 @@ Strona: **Settings → User Utilities → Ikony** (zakładki: Kontenery, Ustawie
 | Funkcja | Opis |
 |---|---|
 | Wykrywanie | Wszystkie kontenery (uruchomione i zatrzymane) przez Docker Engine API (gniazdo unix), fallback `docker ps -a`. Typ: **Native** / **Compose** / **Inny**. |
-| Wyszukiwarka | Lokalne przeszukiwanie indeksów [homarr-labs/dashboard-icons](https://github.com/homarr-labs/dashboard-icons), [selfh.st/icons](https://github.com/selfhst/icons) i [walkxcode/dashboard-icons](https://github.com/walkxcode/dashboard-icons) (archiwum). Kliknięcie ikony = zastosowanie. |
+| Wyszukiwarka | Lokalne przeszukiwanie indeksów [homarr-labs/dashboard-icons](https://github.com/homarr-labs/dashboard-icons), [selfh.st/icons](https://github.com/selfhst/icons) i [walkxcode/dashboard-icons](https://github.com/walkxcode/dashboard-icons) (archiwum, domyślnie wyłączone). Kliknięcie ikony = zastosowanie. |
 | Z adresu URL | Serwer pobiera plik (PNG, JPG, GIF, WEBP, BMP, SVG; maks. 5 MB), weryfikuje go i skaluje. |
 | Z dysku | Przeciągnij i upuść, wybór pliku lub wklejenie obrazu ze schowka (Ctrl/⌘+V). |
 | Konwersja | Kwadratowy PNG 128/256/512 px z przezroczystością (PHP GD). SVG: Imagick/rsvg-convert, a gdy ich brak (standard na Unraid) – rasteryzacja w przeglądarce. |

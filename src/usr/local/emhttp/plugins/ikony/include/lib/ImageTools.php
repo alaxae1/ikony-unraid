@@ -168,7 +168,8 @@ final class ImageTools
         if (strlen($data) > self::MAX_BYTES * 1.4) {
             throw new IkonyException('Przesłane dane są za duże.', 413);
         }
-        $data = preg_replace('#^data:image/[a-z0-9.+-]+;base64,#i', '', trim($data)) ?? '';
+        // any data: URL — the format is detected from the bytes, not from the (browser-supplied) MIME type
+        $data = preg_replace('#^data:[a-z0-9.+/-]*;base64,#i', '', trim($data)) ?? '';
         $bin = base64_decode($data, true);
         if ($bin === false || $bin === '') {
             throw new IkonyException('Nieprawidłowe dane obrazu.', 422);

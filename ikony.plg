@@ -2,8 +2,8 @@
 <!DOCTYPE PLUGIN [
 <!ENTITY name        "ikony">
 <!ENTITY author      "alaxae1">
-<!ENTITY version     "1.2.2">
-<!ENTITY md5         "ed8376e4ec9c00beffef2d2db53ad9f2">
+<!ENTITY version     "1.2.3">
+<!ENTITY md5         "c2fba56a1f9caef5d3ef7fc9b8600a48">
 <!ENTITY launch      "Settings/Ikony">
 <!ENTITY github      "alaxae1/ikony-unraid">
 <!ENTITY branch      "main">
@@ -25,6 +25,11 @@
         min="6.12.0">
 
 <CHANGES>
+###1.2.3
+- Nowa instalacja zapisuje domyślne źródła bez walkxcode (homarr, selfh.st) oraz ustawienia automatycznych ikon i naprawy cache.
+- Komunikat po instalacji wskazuje właściwe miejsce: Settings → User Utilities → Ikony.
+- Kod źródłowy w repozytorium zgodny z paczką.
+
 ###1.2.2
 - Naprawa: wyszukiwanie, wgrywanie ikon (PNG, JPG, SVG), zapis ustawień i inne akcje zawieszały się na „Zapisywanie ikony…”. Na Unraid 7.4 żądanie wysłane jako formularz multipart utyka w sprawdzaniu logowania nginx (504). Wtyczka wysyła teraz dane jako JSON z tokenem w nagłówku.
 - Wgrywane pliki są wysyłane jako data URL; serwer rozpoznaje format po zawartości (także plik bez typu MIME).
@@ -85,11 +90,14 @@ if [ ! -f &pluginLOC;/&name;.cfg ]; then
 ICON_SIZE="256"
 UPDATE_TEMPLATES="yes"
 TEMPLATE_ICON_MODE="auto"
-SOURCES="homarr,selfhst,walkxcode"
+SOURCES="homarr,selfhst"
 CDN="github"
 MAX_RESULTS="60"
 AUTO_SYNC="yes"
 SYNC_INTERVAL="30"
+AUTO_FILL="yes"
+AUTO_REPAIR="yes"
+ALLOW_LAN_URLS="no"
 CFG
 fi
 chmod 755 &emhttpLOC;/scripts/*.sh &emhttpLOC;/event/* 2&gt;/dev/null || true
@@ -102,7 +110,7 @@ if [ -S /var/run/docker.sock ]; then
 fi
 echo ""
 echo "----------------------------------------------------"
-echo " &name; &version; zainstalowano: Docker -> Ikony"
+echo " &name; &version; zainstalowano: Settings -> User Utilities -> Ikony"
 echo "----------------------------------------------------"
 echo ""
 </INLINE>
